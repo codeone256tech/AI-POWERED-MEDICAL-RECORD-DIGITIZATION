@@ -39,13 +39,29 @@ export const MedicalDashboard = ({ records: initialRecords, onNavigateToSearch, 
   const [searchTerm, setSearchTerm] = useState('');
   const [loading] = useState(false);
 
-  const today = new Date().toISOString().split('T')[0];
-  const thisWeek = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
-  const thisMonth = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
+  const toLocalYMD = (d: Date) => {
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
+  };
+  const today = toLocalYMD(new Date());
+  const thisWeek = toLocalYMD(new Date(Date.now() - 7 * 24 * 60 * 60 * 1000));
+  const thisMonth = toLocalYMD(new Date(Date.now() - 30 * 24 * 60 * 60 * 1000));
 
-  const todayRecords = records.filter(r => r.date_recorded === today);
-  const weekRecords = records.filter(r => r.date_recorded >= thisWeek);
-  const monthRecords = records.filter(r => r.date_recorded >= thisMonth);
+  const getDateOnly = (d: any) => {
+    if (!d) return '';
+    try {
+      const s = typeof d === 'string' ? d : String(d);
+      if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s; // already YYYY-MM-DD
+      const dt = new Date(s);
+      if (!isNaN(dt.getTime())) return toLocalYMD(dt);
+    } catch {}
+    return '';
+  };
+  const todayRecords = records.filter(r => (r as any).date_recorded === today || getDateOnly((r as any).created_at) === today);
+  const weekRecords = records.filter(r => (r as any).date_recorded >= thisWeek || getDateOnly((r as any).created_at) >= thisWeek);
+  const monthRecords = records.filter(r => (r as any).date_recorded >= thisMonth || getDateOnly((r as any).created_at) >= thisMonth);
   const recentPatients = records.slice(0, 8);
 
   const highRiskPatients = records

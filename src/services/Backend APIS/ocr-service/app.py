@@ -59,11 +59,11 @@ def find_sex(lines):
 
 def find_medications(lines):
     meds = []
-    # look for lines starting with Medication(s) or Rx or Drugs
+    # include broader synonyms: Rx, Prescription, Treatment Plan, Plan of Care, Management Plan, Medication Plan, Orders, Therapy, Treatment
     capture = False
     for line in lines:
-        if re.search(r'^(Medications|Medication|Rx|Drugs)\b[:\-]?', line, flags=re.I):
-            # capture this line (value after colon) and following indented lines until blank
+        if re.search(r'^(Medications?|Rx|Prescription|Treatment Plan|Plan of Care|Management Plan|Medication Plan|Orders|Therapy|Treatment)\b[:\-]?', line, flags=re.I):
+            # capture inline
             parts = re.split(r':', line, maxsplit=1)
             if len(parts) > 1 and parts[1].strip():
                 meds.append(parts[1].strip())
@@ -72,12 +72,166 @@ def find_medications(lines):
         if capture:
             if line.strip() == '':
                 break
-            # stop capture if next header appears
-            if re.match(r'^[A-Z][a-z]+\s*[:\-]', line):
+            # stop capture if next header-like line appears
+            if re.match(r'^[A-Z][A-Za-z ]{2,30}\s*[:\-]', line):
                 break
             meds.append(line.strip())
     if meds:
         return " ".join(meds)
+    return None
+
+def normalize_date_string(s: str):
+    """Try to normalize various date formats to YYYY-MM-DD where possible."""
+    try:
+        s = s.strip()
+        # 2025-10-21 or 2025/10/21
+        m = re.match(r"^(\d{4})[\-/](\d{1,2})[\-/](\d{1,2})$", s)
+        if m:
+            y, mo, d = m.groups()
+            return f"{int(y):04d}-{int(mo):02d}-{int(d):02d}"
+        # 10/21/2025 or 10-21-2025 (assume MM/DD/YYYY)
+        m = re.match(r"^(\d{1,2})[\-/](\d{1,2})[\-/](\d{4})$", s)
+        if m:
+            mo, d, y = m.groups()
+            return f"{int(y):04d}-{int(mo):02d}-{int(d):02d}"
+        # 21/10/2025 (assume DD/MM/YYYY) - try to detect DD>12
+        m = re.match(r"^(\d{1,2})[\-/](\d{1,2})[\-/](\d{4})$", s)
+        if m:
+            d, mo, y = m.groups()
+            if int(d) > 12:  # likely DD/MM/YYYY
+                return f"{int(y):04d}-{int(mo):02d}-{int(d):02d}"
+        return s
+    except Exception:
+        return s
+
+def find_dob(lines):
+    # Try lines with DOB or Date of Birth labels
+    for line in lines:
+        m = re.search(r"\b(?:DOB|Date of Birth)\s*[:\-]?\s*([\w\-/.]+)", line, flags=re.I)
+        if m:
+            return normalize_date_string(m.group(1))
+    return None
+
+def find_patient_id(lines, full_text: str):
+    # First pass: labeled on a single line
+    label_patterns = [
+        r"\b(?:Patient\s*ID|Pt\.?\s*ID|PID|MRN|UHID|PRN|Reg(?:istration)?\s*(?:No\.?|Number)?|Hospital\s*(?:No\.?|Number)?|File\s*(?:No\.?|Number)?|Case\s*(?:No\.?|Number)?|Record\s*(?:No\.?|Number)?|Chart\s*(?:No\.?|Number)?|ID\s*(?:No\.?|Number)?|OPD\s*No\.?|IPD\s*No\.?)\s*[:#\-]?\s*([A-Za-z0-9\-_/]{4,24})",
+    ]
+    for line in lines:
+        for pat in label_patterns:
+            m = re.search(pat, line, flags=re.I)
+            if m:
+                cand = m.group(1).strip()
+                # Basic sanity: avoid capturing words like 'Male', ensure at least 4 chars with a digit
+                if len(cand) >= 4 and re.search(r"\d", cand):
+                    return cand
+    # Second pass: global search with context words near ID
+    global_pat = r"(?:(?:Patient|Pt|PID|MRN|UHID|PRN|Reg|Registration|Hospital|File|Case|Record|Chart|OPD|IPD)\W{0,10})(?:No\.?|Number|ID)?\W{0,5}[:#\-]?\W*([A-Za-z0-9\-_/]{4,24})"
+    mg = re.search(global_pat, full_text or '', flags=re.I)
+    if mg:
+        cand = mg.group(1).strip()
+        if len(cand) >= 4 and re.search(r"\d", cand):
+            return cand
+    # Third pass: look for bare patterns like ID# 12345 or ID-1234
+    bare_pat = r"\bID\s*[:#\-]?\s*([A-Za-z0-9\-_/]{4,24})\b"
+    mb = re.search(bare_pat, full_text or '', flags=re.I)
+    if mb:
+        cand = mb.group(1).strip()
+        if len(cand) >= 4 and re.search(r"\d", cand):
+            return cand
+    return None
+
+def find_height(lines):
+    # Support cm or feet/inches
+    for line in lines:
+        m = re.search(r"\b(?:Height|Ht|Ht\.)\s*[:\-]?\s*([0-9]{2,3})\s*cm\b", line, flags=re.I)
+        if m:
+            return f"{m.group(1)} cm"
+        m = re.search(r"\b(?:Height|Ht|Ht\.)\s*[:\-]?\s*([0-9])\s*(?:ft|'|feet)\s*([0-9]{1,2})\s*(?:in|\"|inches)?\b", line, flags=re.I)
+        if m:
+            return f"{m.group(1)} ft {m.group(2)} in"
+        # simple fallback: e.g., 5'8"
+        m = re.search(r"\b([0-9])'\s*([0-9]{1,2})(?:\"|in|inches)?\b", line)
+        if m:
+            return f"{m.group(1)} ft {m.group(2)} in"
+    return None
+
+def find_temperature(lines):
+    for line in lines:
+        m = re.search(r"\b(?:Temp|Temperature)\s*[:\-]?\s*([0-9]{2,3}(?:\.[0-9])?)\s*(°?C|°?F|C|F)?\b", line, flags=re.I)
+        if m:
+            val = m.group(1)
+            unit = m.group(2) or ''
+            unit = unit.upper().replace('°','')
+            return f"{val} {unit}".strip()
+    return None
+
+def find_section(lines, labels):
+    """Capture a multi-line section after any of the labels until blank line or next header-like line."""
+    header_re = re.compile(r"^[A-Z][A-Za-z ]{2,30}\s*[:\-]", flags=re.I)
+    idx = 0
+    while idx < len(lines):
+        line = lines[idx]
+        for lbl in labels:
+            if re.match(rf"^\s*{re.escape(lbl)}\s*[:\-]?\s*", line, flags=re.I):
+                # Capture inline content after label
+                parts = re.split(r":", line, maxsplit=1)
+                captured = []
+                if len(parts) > 1 and parts[1].strip():
+                    captured.append(parts[1].strip())
+                # capture following lines
+                j = idx + 1
+                while j < len(lines):
+                    nxt = lines[j]
+                    if nxt.strip() == '' or header_re.match(nxt):
+                        break
+                    captured.append(nxt)
+                    j += 1
+                text = " ".join(captured).strip()
+                return text if text else None
+        idx += 1
+    return None
+
+def _shorten_reason(text: str) -> str:
+    if not text:
+        return text
+    # take only the first line/sentence and cap length
+    first = text.strip().split('\n')[0]
+    # also split at common sentence enders
+    for sep in ['. ', '; ', ' - ']:
+        if sep in first:
+            first = first.split(sep)[0]
+            break
+    first = first.strip(' -•:;')
+    if len(first) > 180:
+        first = first[:180].rstrip() + '…'
+    return first
+
+def find_reason_for_visit(lines, full_text: str):
+    # 1) Labeled single-line patterns
+    label_pats = [
+        r"\b(?:Reason\s*for\s*Visit|Chief\s*Complaint|Presenting\s*Complaint|Complaint\(?s\)?|CC)\s*[:\-]?\s*(.+)",
+        r"\b(?:c/?o)\b\s*[:\-]?\s*(.+)",  # c/o shorthand
+    ]
+    for line in lines:
+        for pat in label_pats:
+            m = re.search(pat, line, flags=re.I)
+            if m and m.group(1):
+                return _shorten_reason(m.group(1))
+
+    # 2) Early-line heuristic (first 12 lines): contains complaint-like words
+    keywords = ('pain', 'fever', 'cough', 'injury', 'headache', 'dizziness', 'breath', 'rash', 'bleeding', 'vomit', 'diarrhea', 'swelling')
+    for i, line in enumerate(lines[:12]):
+        low = line.lower()
+        if any(k in low for k in ('complain', 'c/o', 'reason for visit', 'chief complaint', 'presenting complaint')):
+            return _shorten_reason(line)
+        if any(k in low for k in keywords) and len(line) < 140:
+            return _shorten_reason(line)
+
+    # 3) Fallback to section capture, but only keep the first line
+    sec = find_section(lines, ['Reason for Visit', 'Chief Complaint', 'CC', 'Presenting Complaint'])
+    if sec:
+        return _shorten_reason(sec)
     return None
 
 def extract_fields_from_text(text):
@@ -95,7 +249,16 @@ def extract_fields_from_text(text):
         r'^(?:Diagnosis|Dx)\s*[:\-]?\s*(.*)$'
     ])
 
-    medications = find_medications(lines)
+    # Prefer a section-based capture for prescription/treatment plans
+    prescription_section = find_section(lines, ['Prescription','Rx','Treatment Plan','Plan of Care','Management Plan','Medication Plan','Orders','Therapy','Treatment'])
+    medications = prescription_section or find_medications(lines)
+    dob = find_dob(lines)
+    patient_id = find_patient_id(lines, text)
+    height = find_height(lines)
+    temperature = find_temperature(lines)
+    medical_history = find_section(lines, ['Medical History', 'History', 'Past Medical History', 'PMH'])
+    reason_for_visit = find_reason_for_visit(lines, text)
+    laboratory_results = find_section(lines, ['Laboratory Results', 'Lab Results', 'Investigations', 'Labs'])
 
     # Try to use the quick regex parser from parse_medical_record if available for richer fields
     parsed = {}
@@ -114,6 +277,13 @@ def extract_fields_from_text(text):
         'medications': parsed.get('prescription') or medications,
         'blood_pressure': parsed.get('blood_pressure'),
         'weight': parsed.get('weight'),
+        'height': height,
+        'temperature': temperature,
+        'patient_id': patient_id,
+        'date_of_birth': parsed.get('date_of_birth') or dob,
+        'medical_history': parsed.get('medical_history') or medical_history,
+        'reason_for_visit': parsed.get('reason_for_visit') or reason_for_visit,
+        'laboratory_results': parsed.get('laboratory_results') or laboratory_results,
         'raw_text': text
     }
 

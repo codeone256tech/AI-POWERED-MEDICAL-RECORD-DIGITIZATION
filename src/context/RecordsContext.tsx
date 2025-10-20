@@ -95,8 +95,9 @@ export const RecordsProvider: React.FC<React.PropsWithChildren<{}>> = ({ childre
 
       // Normalize records to expected shape for UI components
       const normalized = (rawArray as any[]).map(r => {
-        const createdAt = toISO(r.created_at ?? r.createdAt ?? r.date ?? r.timestamp ?? r.ts);
-        const dateRecorded = toISODate(r.date_recorded ?? r.date ?? r.created_at ?? r.createdAt ?? r.timestamp ?? r.ts);
+  const createdAt = toISO(r.created_at ?? r.createdAt ?? r.date ?? r.timestamp ?? r.ts);
+  // Prefer explicit record_date from backend; fall back to other date-like fields
+  const dateRecorded = toISODate(r.record_date ?? r.date_recorded ?? r.date ?? r.created_at ?? r.createdAt ?? r.timestamp ?? r.ts);
 
         // raw extracted text (OCR) may contain a diagnosis in many formats; if no explicit
         // diagnosis/impression is present, try a conservative extraction from raw_text.

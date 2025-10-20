@@ -17,11 +17,16 @@ export interface MedicalRecord {
   medications: string | null;
   patient_id?: string;
   age?: number;
+  date_of_birth?: string | null;
   sex?: string;
   date?: string;
+  blood_pressure?: string | null;
   weight?: number | null;
   height?: number | null;
   temperature?: number | null;
+  medical_history?: string | null;
+  reason_for_visit?: string | null;
+  laboratory_results?: string | null;
   image_url?: string;
   created_at: string;
 }
@@ -277,12 +282,17 @@ class APIService {
     diagnosis?: string;
     medications?: string;
     age?: number;
+    date_of_birth?: string;
     sex?: string;
     date?: string;
     patient_id?: string;
+    blood_pressure?: string;
     weight?: number | null;
     height?: number | null;
     temperature?: number | null;
+    medical_history?: string;
+    reason_for_visit?: string;
+    laboratory_results?: string;
     image_url?: string;
     doctor_name?: string;
   }): Promise<MedicalRecord> {

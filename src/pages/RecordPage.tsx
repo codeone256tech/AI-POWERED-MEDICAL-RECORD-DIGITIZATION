@@ -28,6 +28,21 @@ export const RecordPage: React.FC = () => {
   const [editing, setEditing] = useState(false);
   const [form, setForm] = useState<any>({});
 
+  const toYMD = (val: any): string => {
+    if (!val) return '';
+    if (typeof val === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(val)) return val;
+    try {
+      const d = new Date(val);
+      if (!isNaN(d.getTime())) {
+        const y = d.getFullYear();
+        const m = String(d.getMonth() + 1).padStart(2, '0');
+        const day = String(d.getDate()).padStart(2, '0');
+        return `${y}-${m}-${day}`;
+      }
+    } catch {}
+    return '';
+  };
+
   useEffect(() => {
     let mounted = true;
     (async () => {
@@ -50,6 +65,11 @@ export const RecordPage: React.FC = () => {
             temperature: (data as any).temperature ?? '',
             patient_id: (data as any).patient_id ?? (data as any).patientId ?? '',
             image_url: data.image_url,
+            // New fields
+            medical_history: (data as any).medical_history ?? '',
+            reason_for_visit: (data as any).reason_for_visit ?? '',
+            laboratory_results: (data as any).laboratory_results ?? '',
+            record_date: toYMD((data as any).record_date ?? (data as any).date ?? (data as any).created_at ?? ''),
           });
         }
       } catch (err: any) {
@@ -73,8 +93,12 @@ export const RecordPage: React.FC = () => {
     }
     try {
       // Ensure we pass the DB primary key (record.id) to the update endpoint
-      const recId = Number((record as any).id);
-      const updated = await apiService.updateMedicalRecord(recId, form);
+  const recId = Number((record as any).id);
+  const payload = { ...form };
+  // Ensure empty strings for date fields are treated as nulls on backend
+  if (typeof payload.record_date === 'string' && payload.record_date.trim() === '') payload.record_date = null as any;
+  if (typeof payload.date_of_birth === 'string' && payload.date_of_birth.trim() === '') payload.date_of_birth = null as any;
+  const updated = await apiService.updateMedicalRecord(recId, payload);
       if (updated) setRecord(updated);
       toast({ title: 'Saved', description: 'Record updated' });
       setEditing(false);
@@ -104,11 +128,21 @@ export const RecordPage: React.FC = () => {
   if (!record) return <div className="p-6">Record not found</div>;
 
   return (
-    <div className="min-h-screen p-4 sm:p-6">
+    <div
+      className="min-h-screen p-4 sm:p-6 relative"
+      style={{
+        backgroundImage: `url(${new URL('../assets/all page Background.png', import.meta.url).href})`,
+        backgroundSize: 'cover',
+        backgroundPosition: 'center',
+        backgroundRepeat: 'no-repeat',
+      }}
+    >
+      <div className="absolute inset-0 bg-black/30 pointer-events-none" aria-hidden="true" />
+      <div className="relative z-10">
       <div className="mb-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
-          <div className="text-sm text-muted-foreground">Dashboard &gt; Patient Records &gt; {record.patient_id || record.id}</div>
-          <h1 className="text-xl sm:text-2xl font-semibold">Patient Record - {record.patient_id || record.id} {record.patient_name ? `(${record.patient_name})` : ''}</h1>
+          <div className="text-sm text-white">Dashboard &gt; Patient Records &gt; {record.patient_id || record.id}</div>
+          <h1 className="text-xl sm:text-2xl font-semibold text-white">Patient Record - {record.patient_id || record.id} {record.patient_name ? `(${record.patient_name})` : ''}</h1>
         </div>
         <div className="flex flex-wrap items-center gap-2 justify-start sm:justify-end">
           <Button onClick={() => navigate(-1)} size="sm" className="bg-gradient-to-r from-primary to-accent hover:from-primary/90 hover:to-accent/90 text-white">Back</Button>
@@ -119,7 +153,7 @@ export const RecordPage: React.FC = () => {
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-        <Card>
+        <Card className="backdrop-blur supports-backdrop-blur:bg-white/50">
           <CardHeader>
             <CardTitle>Patient Info</CardTitle>
           </CardHeader>
@@ -159,10 +193,19 @@ export const RecordPage: React.FC = () => {
                 <div className="font-medium">{record.sex ?? '-'}</div>
               )}
             </div>
+
+            <div className="py-2 border-b">
+              <div className="text-sm text-muted-foreground">Record Date</div>
+              {editing ? (
+                <Input type="date" value={form.record_date || ''} onChange={e => setForm({...form, record_date: e.target.value})} />
+              ) : (
+                <div className="font-medium">{toYMD((record as any).record_date ?? (record as any).date_recorded ?? (record as any).date ?? (record as any).created_at) || '-'}</div>
+              )}
+            </div>
           </CardContent>
         </Card>
 
-        <Card>
+        <Card className="backdrop-blur supports-backdrop-blur:bg-white/50">
           <CardHeader>
             <CardTitle>Vital Signs</CardTitle>
           </CardHeader>
@@ -202,7 +245,7 @@ export const RecordPage: React.FC = () => {
           </CardContent>
         </Card>
 
-        <Card>
+        <Card className="backdrop-blur supports-backdrop-blur:bg-white/50">
           <CardHeader>
             <CardTitle>Image</CardTitle>
           </CardHeader>
@@ -222,7 +265,7 @@ export const RecordPage: React.FC = () => {
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mt-6">
-        <Card>
+        <Card className="backdrop-blur supports-backdrop-blur:bg-white/50">
           <CardHeader>
             <CardTitle>Diagnosis & Prescription</CardTitle>
           </CardHeader>
@@ -252,20 +295,40 @@ export const RecordPage: React.FC = () => {
           </CardContent>
         </Card>
 
-        <Card>
+        <Card className="backdrop-blur supports-backdrop-blur:bg-white/50">
           <CardHeader>
-            <CardTitle>Notes & History</CardTitle>
+            <CardTitle>Visit Details & History</CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="space-y-2">
-              <div className="text-sm text-muted-foreground">Created At</div>
-              <div className="font-medium">{record.created_at}</div>
-              <div className="text-sm text-muted-foreground mt-2">Additional Notes</div>
-              {editing ? (
-                <Textarea value={form.notes || ''} onChange={e => setForm({...form, notes: e.target.value})} />
-              ) : (
-                <div className="whitespace-pre-wrap break-words max-h-60 overflow-auto">{record.notes || '-'}</div>
-              )}
+            <div className="space-y-4">
+              <div className="grid grid-cols-1 gap-2">
+                <div className="text-sm text-muted-foreground">Medical History</div>
+                {editing ? (
+                  <Textarea value={form.medical_history || ''} onChange={e => setForm({...form, medical_history: e.target.value})} />
+                ) : (
+                  <div className="font-medium break-words whitespace-pre-wrap">{(record as any).medical_history || '-'}</div>
+                )}
+              </div>
+              <div className="grid grid-cols-1 gap-2">
+                <div className="text-sm text-muted-foreground">Reason for Visit</div>
+                {editing ? (
+                  <Textarea value={form.reason_for_visit || ''} onChange={e => setForm({...form, reason_for_visit: e.target.value})} />
+                ) : (
+                  <div className="font-medium break-words whitespace-pre-wrap">{(record as any).reason_for_visit || '-'}</div>
+                )}
+              </div>
+              <div className="grid grid-cols-1 gap-2">
+                <div className="text-sm text-muted-foreground">Laboratory Results</div>
+                {editing ? (
+                  <Textarea value={form.laboratory_results || ''} onChange={e => setForm({...form, laboratory_results: e.target.value})} />
+                ) : (
+                  <div className="font-medium break-words whitespace-pre-wrap">{(record as any).laboratory_results || '-'}</div>
+                )}
+              </div>
+              <div className="grid grid-cols-1 gap-2">
+                <div className="text-sm text-muted-foreground">Created At</div>
+                <div className="font-medium">{record.created_at}</div>
+              </div>
             </div>
           </CardContent>
         </Card>
@@ -281,6 +344,8 @@ export const RecordPage: React.FC = () => {
               // Build a print/PDF-friendly HTML document and open the print dialog so users can 'Save as PDF'
               const safe = (s: any) => String(s ?? '').replace(/</g, '&lt;').replace(/>/g, '&gt;');
               const created = record.created_at ? new Date(record.created_at).toLocaleString() : '';
+              const recordDateSrc = (record as any).record_date ?? (record as any).date_recorded ?? (record as any).date ?? (record as any).created_at;
+              const recordDate = recordDateSrc ? new Date(recordDateSrc).toLocaleDateString() : '';
               const rawText = (record.raw_text || '').toString();
               const title = `Patient Record — ${safe(record.patient_id || record.id)}${record.patient_name ? ` — ${safe(record.patient_name)}` : ''}`;
               const html = `<!doctype html><html><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1" /><title>${safe(record.patient_id || record.id)}</title><style>
@@ -304,11 +369,14 @@ export const RecordPage: React.FC = () => {
               </style></head><body><div class="container"><div class="header"><h1>${title}</h1><div class="muted">Created: ${safe(created)}</div></div>` +
                 // remove interactive buttons; auto-print only
                 `` +
-                `<div class="info-grid"><div class="card"><div class="label">Patient ID</div><div class="value">${safe(record.patient_id || record.id)}</div><div class="label" style="margin-top:8px">Name</div><div class="value">${safe(record.patient_name || '-')}</div><div class="label" style="margin-top:8px">Age</div><div class="value">${safe(record.age ?? '-')}</div><div class="label" style="margin-top:8px">Sex</div><div class="value">${safe(record.sex ?? '-')}</div></div>` +
+                `<div class="info-grid"><div class="card"><div class="label">Patient ID</div><div class="value">${safe(record.patient_id || record.id)}</div><div class="label" style="margin-top:8px">Name</div><div class="value">${safe(record.patient_name || '-')}</div><div class="label" style="margin-top:8px">Age</div><div class="value">${safe(record.age ?? '-')}</div><div class="label" style="margin-top:8px">Sex</div><div class="value">${safe(record.sex ?? '-')}</div><div class="label" style="margin-top:8px">Record Date</div><div class="value">${safe(recordDate || '-')}</div></div>` +
                 `<div class="card" style="text-align:center">${record.image_url ? `<img id="recordImg" class="thumb" src="${safe(record.image_url)}" alt="record image" style="width:220px;"/>` : '<div class="meta">No image</div>'}${record.image_url ? `<div id="imgMeta" class="meta">${safe(record.image_url.split('/').pop()||'')}</div><div id="imgSize" class="meta" style="font-weight:700;margin-top:6px">Size: loading...</div>` : ''}</div></div>` +
                 `<div class="section"><h2 style="margin:0 0 8px">Vital Signs</h2><div style="display:flex;gap:12px"><div style="flex:1"><div class="label">Weight</div><div class="value">${safe(record.weight ?? '-')}</div></div><div style="flex:1"><div class="label">Height</div><div class="value">${safe(record.height ?? '-')}</div></div><div style="flex:1"><div class="label">Temperature</div><div class="value">${safe(record.temperature ?? '-')}</div></div><div style="flex:1"><div class="label">Blood Pressure</div><div class="value">${safe(record.blood_pressure ?? record.bloodPressure ?? '-')}</div></div></div></div>` +
                 `<div class="section"><h2 style="margin:0 0 8px">Diagnosis</h2><div class="diag">${(record.diagnosis || '-').toString().replace(/\n/g,'<br/>')}</div></div>` +
                 `<div class="section"><h2 style="margin:0 0 8px">Medications</h2><div class="meds">${(record.medications || '-').toString().replace(/\n/g,'<br/>')}</div></div>` +
+                `<div class="section"><h2 style="margin:0 0 8px">Medical History</h2><div class="meds">${(record as any).medical_history ? safe((record as any).medical_history).replace(/\n/g,'<br/>') : '-'}</div></div>` +
+                `<div class="section"><h2 style="margin:0 0 8px">Reason for Visit</h2><div class="meds">${(record as any).reason_for_visit ? safe((record as any).reason_for_visit).replace(/\n/g,'<br/>') : '-'}</div></div>` +
+                `<div class="section"><h2 style="margin:0 0 8px">Laboratory Results</h2><div class="meds">${(record as any).laboratory_results ? safe((record as any).laboratory_results).replace(/\n/g,'<br/>') : '-'}</div></div>` +
                 `<div class="section"><h2 style="margin:0 0 8px">Raw OCR Text</h2><div class="pre">${safe(rawText)}</div></div>` +
                 `</div><script>
                 (function(){
@@ -374,12 +442,16 @@ export const RecordPage: React.FC = () => {
                    ['patient_name', 'Name'],
                    ['age', 'Age'],
                    ['sex', 'Sex'],
+                   ['record_date', 'Record Date'],
                    ['weight', 'Weight'],
                    ['height', 'Height'],
                    ['temperature', 'Temperature'],
                    ['blood_pressure', 'Blood Pressure'],
                    ['diagnosis', 'Diagnosis'],
                    ['medications', 'Medications'],
+                   ['medical_history', 'Medical History'],
+                   ['reason_for_visit', 'Reason for Visit'],
+                   ['laboratory_results', 'Laboratory Results'],
                    ['created_at', 'Created At']
                  ];
 
@@ -397,8 +469,12 @@ export const RecordPage: React.FC = () => {
                    const row = headerMap.map(h => {
                      const key = h[0];
                      let val = (r as any)[key];
+                     // Fallbacks and formatting for certain fields
+                     if (key === 'record_date' && !val) val = (r as any)['date_recorded'];
+                     if (key === 'blood_pressure' && !val) val = (r as any)['bloodPressure'];
+                     if (key === 'patient_id' && !val) val = (r as any)['patientId'];
                      if (key === 'raw_text') val = (val || '').toString().slice(0, 2000); // keep preview length reasonable
-                     if (key === 'diagnosis' || key === 'medications') val = (val || '').toString().replace(/\r?\n/g, ' | ');
+                     if (key === 'diagnosis' || key === 'medications' || key === 'medical_history' || key === 'reason_for_visit' || key === 'laboratory_results') val = (val || '').toString().replace(/\r?\n/g, ' | ');
                      return escape(val);
                    }).join(',');
                    lines.push(row);
@@ -421,6 +497,7 @@ export const RecordPage: React.FC = () => {
              }}>Export all records as CSV</DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
+      </div>
       </div>
     </div>
   );

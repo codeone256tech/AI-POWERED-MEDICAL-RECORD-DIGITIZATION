@@ -177,9 +177,9 @@ const DashboardInner = ({ onNewScan }: DashboardProps) => {
         <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-6">
           {/* Mobile menu button */}
           <div className="md:hidden mb-2">
-            <Button variant="ghost" onClick={() => setMobileSidebarOpen(true)}>
+            <Button variant="ghost" onClick={() => setMobileSidebarOpen(true)} className="text-white">
               <span className="sr-only">Open menu</span>
-              <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h16M4 18h16" />
               </svg>
             </Button>
@@ -196,7 +196,7 @@ const DashboardInner = ({ onNewScan }: DashboardProps) => {
             )}
           </div>
           {(currentView === 'dashboard' || currentView === 'records') && (
-            <Button onClick={onNewScan}>New Scan</Button>
+            <Button onClick={onNewScan}>New Record</Button>
           )}
         </div>
 

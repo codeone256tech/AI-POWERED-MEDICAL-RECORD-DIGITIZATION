@@ -212,6 +212,11 @@ def upload_file():
     # Return the local file URL so frontend can display it. Frontend may store this in image_url
     file_url = f"/uploads/{tmp_name}"
     # Return the parsed fields (merged) so frontend can present them to user
+    # Prefer OCR-provided patient_id; if absent, generate a fallback so the UI always has an ID
+    ocr_patient_id = sanitize_field(fields.get('patient_id') or fields.get('patientId'))
+    if not ocr_patient_id:
+        ocr_patient_id = f"PID-{uuid.uuid4().hex[:10]}"
+
     out_fields = {
         'patient_name': patient_name,
         'raw_text': raw_text,
@@ -221,5 +226,13 @@ def upload_file():
         'sex': sex,
         'blood_pressure': blood_pressure,
         'weight': weight,
+        'height': sanitize_field(fields.get('height')),
+        'temperature': sanitize_field(fields.get('temperature')),
+        'patient_id': ocr_patient_id,
+        # Optional extended fields if OCR provided them
+        'date_of_birth': fields.get('date_of_birth') or fields.get('dob'),
+        'medical_history': fields.get('medical_history'),
+        'reason_for_visit': fields.get('reason_for_visit'),
+        'laboratory_results': fields.get('laboratory_results'),
     }
     return jsonify({"success": True, "record_id": record_id, "fields": out_fields, "url": file_url})

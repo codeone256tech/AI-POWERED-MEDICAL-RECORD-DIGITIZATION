@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Loader2, ArrowLeft, Save } from 'lucide-react';
+import { Loader2, Save } from 'lucide-react';
 import { useToast } from '@/components/ui/use-toast';
 import { CameraCapture } from './CameraCapture';
 import { apiService, MedicalRecord, API_BASE_URL } from '@/services/apiService';
@@ -85,17 +85,10 @@ export const Scanner = ({ onCaptureComplete, onExtracted, onBack }: ScannerProps
   return (
     <div className="w-full max-w-4xl mx-auto space-y-6">
       <div className="flex items-center gap-4">
-        <Button variant="outline" onClick={onBack} className="bg-gradient-to-r from-primary to-accent hover:from-primary/90 hover:to-accent/90 text-white">
-          <ArrowLeft className="mr-2 h-4 w-4" />
-          Back
-        </Button>
         <h2 className="text-2xl font-bold">Scan Medical Record</h2>
       </div>
 
       <Card>
-        <CardHeader>
-          <CardTitle>Camera Capture</CardTitle>
-        </CardHeader>
         <CardContent className="space-y-4">
           <CameraCapture onCapture={handleCapture} />
           {isProcessing && (
@@ -107,20 +100,7 @@ export const Scanner = ({ onCaptureComplete, onExtracted, onBack }: ScannerProps
         </CardContent>
       </Card>
 
-      {imageUrl && (
-        <Card>
-          <CardHeader>
-            <CardTitle>Preview</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <img
-              src={imageUrl}
-              alt="Captured"
-              className="max-w-full h-48 object-contain mx-auto rounded-lg border"
-            />
-          </CardContent>
-        </Card>
-      )}
+      {/* Preview removed per request */}
 
       <div className="flex justify-end">
         <Button

@@ -116,17 +116,17 @@ def _extract_weight(text: str) -> Optional[str]:
 
 
 def _extract_prescription(text: str, nlp) -> Optional[str]:
-    # Look for explicit Prescription or Rx lines
-    m = re.search(r"\b(?:Rx|Prescription)[:\s]*([\s\S]{1,200})", text, flags=re.IGNORECASE)
+    # Look for explicit Prescription / Rx / Treatment Plan / Plan of Care / Management Plan
+    m = re.search(r"\b(?:Rx|Prescription|Treatment Plan|Plan of Care|Management Plan|Medication Plan|Orders|Therapy|Treatment)[:\s]*([\s\S]{1,200})", text, flags=re.IGNORECASE)
     if m:
         # cut at newline if present
         return m.group(1).split('\n')[0].strip()
 
-    # fallback: look for sentences with 'tablet', 'mg', 'take', 'capsule', 'dose'
+    # fallback: look for sentences with medication/treatment hints
     doc = nlp(text)
     for sent in doc.sents:
         s = sent.text.lower()
-        if any(k in s for k in ('tablet', 'tab', 'mg', 'take', 'capsule', 'dose', 'daily', 'once', 'twice', 'bd')):
+        if any(k in s for k in ('tablet', 'tab', 'mg', 'take', 'capsule', 'dose', 'daily', 'once', 'twice', 'bd', 'therapy', 'treatment', 'plan')):
             return sent.text.strip()
     return None
 
@@ -200,11 +200,34 @@ def parse_medical_record_quick(text: str):
         name = m.group(1).strip()
     sex = _extract_sex(text)
     weight = _extract_weight(text)
+    # Try to capture a likely patient id
+    pid = None
+    for pat in [
+        r"\b(?:Patient\s*ID|Pt\.?\s*ID|PID|MRN|UHID|PRN|Reg(?:istration)?\s*(?:No\.?|Number)?|Hospital\s*(?:No\.?|Number)?|File\s*(?:No\.?|Number)?|Case\s*(?:No\.?|Number)?|Record\s*(?:No\.?|Number)?|Chart\s*(?:No\.?|Number)?|ID\s*(?:No\.?|Number)?|OPD\s*No\.?|IPD\s*No\.?)\s*[:#\-]?\s*([A-Za-z0-9\-_/]{4,24})",
+        r"(?:(?:Patient|Pt|PID|MRN|UHID|PRN|Reg|Registration|Hospital|File|Case|Record|Chart|OPD|IPD)\W{0,10})(?:No\.?|Number|ID)?\W{0,5}[:#\-]?\W*([A-Za-z0-9\-_/]{4,24})",
+        r"\bID\s*[:#\-]?\s*([A-Za-z0-9\-_/]{4,24})\b",
+    ]:
+        m = re.search(pat, text, flags=re.IGNORECASE)
+        if m:
+            cand = m.group(1).strip()
+            if len(cand) >= 4 and re.search(r"\d", cand):
+                pid = cand
+                break
     # diagnosis: naive: look after 'Diagnosis' or first line with medical words
     mdiag = re.search(r"(?:Diagnosis|Dx|Impression)[:\s]*([\s\S]{1,200})", text, flags=re.IGNORECASE)
     diagnosis = mdiag.group(1).split('\n')[0].strip() if mdiag else None
-    mpres = re.search(r"(?:Rx|Prescription)[:\s]*([\s\S]{1,200})", text, flags=re.IGNORECASE)
+    mpres = re.search(r"(?:Rx|Prescription|Treatment Plan|Plan of Care|Management Plan|Medication Plan|Orders|Therapy|Treatment)[:\s]*([\s\S]{1,200})", text, flags=re.IGNORECASE)
     prescription = mpres.group(1).split('\n')[0].strip() if mpres else None
+    # reason for visit / chief complaint (single-line, concise)
+    mrfv = None
+    for pat in [
+        r"\b(?:Reason\s*for\s*Visit|Visit\s*Reason|Chief\s*Complaint|Chief\s*Concern|Presenting\s*Complaint|Presenting\s*Issue|Reason\s*for\s*Consult)[:\s]*([\s\S]{1,200})",
+        r"\b(?:CC|HPI)[:\s]*([\s\S]{1,200})",
+    ]:
+        mrfv = re.search(pat, text, flags=re.IGNORECASE)
+        if mrfv:
+            break
+    reason_for_visit = mrfv.group(1).split('\n')[0].strip() if mrfv else None
     return {
         'name': name,
         'age': age,
@@ -213,6 +236,8 @@ def parse_medical_record_quick(text: str):
         'blood_pressure': bp,
         'weight': weight,
         'prescription': prescription,
+        'patient_id': pid,
+        'reason_for_visit': reason_for_visit,
     }
 
 

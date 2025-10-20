@@ -3,9 +3,15 @@ import React, { useRef, useState, useEffect } from 'react';
 interface Props {
   src: string;
   alt?: string;
+  // Override the inner viewer container height/size classes
+  viewerClassName?: string;
+  // Set an initial zoom scale (default 1)
+  initialScale?: number;
+  // Show the zoom toolbar (default true)
+  showToolbar?: boolean;
 }
 
-export const ZoomableImage: React.FC<Props> = ({ src, alt }) => {
+export const ZoomableImage: React.FC<Props> = ({ src, alt, viewerClassName, initialScale = 1, showToolbar = true }) => {
   const imgRef = useRef<HTMLImageElement | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [scale, setScale] = useState(1);
@@ -14,9 +20,9 @@ export const ZoomableImage: React.FC<Props> = ({ src, alt }) => {
   const panStart = useRef<{ x: number; y: number } | null>(null);
 
   useEffect(() => {
-    setScale(1);
+    setScale(Math.max(1, Math.min(8, initialScale || 1)));
     setTranslate({ x: 0, y: 0 });
-  }, [src]);
+  }, [src, initialScale]);
 
   const onWheel = (e: React.WheelEvent) => {
     e.preventDefault();
@@ -66,12 +72,14 @@ export const ZoomableImage: React.FC<Props> = ({ src, alt }) => {
 
   return (
     <div className="w-full">
-      <div className="mb-2 flex gap-2 items-center flex-wrap">
-        <button aria-label="Zoom out" onClick={zoomOut} className="px-3 py-1 border rounded text-sm">-</button>
-        <button aria-label="Fit image" onClick={fit} className="px-3 py-1 border rounded text-sm">Fit</button>
-        <button aria-label="Zoom in" onClick={zoomIn} className="px-3 py-1 border rounded text-sm">+</button>
-        <div className="ml-2 text-sm text-muted-foreground">Zoom: {Math.round(scale * 100)}%</div>
-      </div>
+      {showToolbar && (
+        <div className="mb-2 flex gap-2 items-center flex-wrap">
+          <button aria-label="Zoom out" onClick={zoomOut} className="px-3 py-1 border rounded text-sm">-</button>
+          <button aria-label="Fit image" onClick={fit} className="px-3 py-1 border rounded text-sm">Fit</button>
+          <button aria-label="Zoom in" onClick={zoomIn} className="px-3 py-1 border rounded text-sm">+</button>
+          <div className="ml-2 text-sm text-muted-foreground">Zoom: {Math.round(scale * 100)}%</div>
+        </div>
+      )}
 
       <div
         ref={containerRef}
@@ -84,7 +92,7 @@ export const ZoomableImage: React.FC<Props> = ({ src, alt }) => {
         onMouseUp={onMouseUp}
         onMouseLeave={onMouseUp}
         style={{ cursor: scale > 1 ? (isPanning ? 'grabbing' : 'grab') : 'auto' }}
-        className="w-full min-h-[240px] h-[60vh] sm:h-[55vh] md:h-[70vh] overflow-hidden flex items-center justify-center bg-muted rounded"
+        className={viewerClassName || "w-full min-h-[240px] h-[60vh] sm:h-[55vh] md:h-[70vh] overflow-hidden flex items-center justify-center bg-muted rounded"}
       >
         <img
           ref={imgRef}

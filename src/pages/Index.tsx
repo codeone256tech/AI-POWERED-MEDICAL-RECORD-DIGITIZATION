@@ -5,16 +5,17 @@ import { Dashboard } from '@/components/Dashboard';
 import { AdminDashboard } from '@/components/AdminDashboard';
 import { Scanner } from '@/components/Scanner';
 import { RecordForm } from '@/components/RecordForm';
+import { NewRecord } from '@/components/pages/NewRecord';
 import { isAdmin } from '@/hooks/roleUtils';
 
-type AppState = 'dashboard' | 'scanning' | 'reviewing';
+type AppState = 'dashboard' | 'newRecord' | 'reviewing';
 
 const Index = () => {
   const { user, loading, userRole } = useAuth();
   const [appState, setAppState] = useState<AppState>('dashboard');
   const [extractedData, setExtractedData] = useState<{
     text: string;
-    imageUrl: string;
+    imageUrl?: string;
   } | null>(null);
 
   if (loading) {
@@ -29,7 +30,7 @@ const Index = () => {
     return <Auth />;
   }
 
-  const handleExtracted = (text: string, imageUrl: string) => {
+  const handleExtracted = (text: string, imageUrl?: string) => {
     setExtractedData({ text, imageUrl });
     setAppState('reviewing');
   };
@@ -41,7 +42,7 @@ const Index = () => {
 
   const handleBack = () => {
     if (appState === 'reviewing') {
-      setAppState('scanning');
+      setAppState('newRecord');
     } else {
       setAppState('dashboard');
     }
@@ -54,23 +55,31 @@ const Index = () => {
       )}
       
       {appState === 'dashboard' && !isAdmin(userRole) && (
-        <Dashboard onNewScan={() => setAppState('scanning')} />
+        <Dashboard onNewScan={() => setAppState('newRecord')} />
       )}
       
-      {appState === 'scanning' && (
-        <div className="min-h-screen flex items-center justify-center p-4">
-          <Scanner onExtracted={handleExtracted} onBack={handleBack} />
-        </div>
+      {appState === 'newRecord' && (
+        <NewRecord onExtracted={handleExtracted} onBack={() => setAppState('dashboard')} />
       )}
       
       {appState === 'reviewing' && extractedData && (
-        <div className="p-4">
-          <RecordForm
-            extractedText={extractedData.text}
-            imageUrl={extractedData.imageUrl}
-            onSaved={handleSaved}
-            onBack={handleBack}
-          />
+        <div
+          className="min-h-screen p-4 md:p-6 relative"
+          style={{
+            backgroundImage: `url(${new URL('../assets/all page Background.png', import.meta.url).href})`,
+            backgroundSize: 'cover',
+            backgroundPosition: 'center',
+            backgroundRepeat: 'no-repeat',
+          }}
+        >
+          <div className="absolute inset-0 bg-black/30 pointer-events-none" aria-hidden="true" />
+          <div className="relative z-10">
+            <RecordForm
+              imageUrl={extractedData.imageUrl}
+              onSaved={handleSaved}
+              onBack={handleBack}
+            />
+          </div>
         </div>
       )}
     </div>
