@@ -41,6 +41,15 @@ export const AuditLogs: React.FC<{ onBack?: () => void }> = ({ onBack }) => {
 
   useEffect(() => { fetchAuditLogs(); }, []);
 
+  // Robust date parsing for MySQL DATETIME or ISO strings
+  const parseCreatedAt = (val?: string): number => {
+    if (!val) return NaN;
+    // Normalize "YYYY-MM-DD HH:mm:ss" to "YYYY-MM-DDTHH:mm:ss"
+    const normalized = val.includes('T') ? val : val.replace(' ', 'T');
+    const ts = Date.parse(normalized);
+    return Number.isNaN(ts) ? Date.parse(val) : ts;
+  };
+
   const copyDetails = (details?: any) => {
     try {
       const text = typeof details === 'string' ? details : JSON.stringify(details || {});
@@ -66,10 +75,10 @@ export const AuditLogs: React.FC<{ onBack?: () => void }> = ({ onBack }) => {
   const handleClearAll = async () => {
     if (!confirm('Clear ALL audit logs? This action cannot be undone.')) return;
     try {
-      for (const l of logs) {
-        try { await apiService.deleteAuditLog(l.id); } catch (e) { console.warn('Failed to delete log', l.id, e); }
-      }
-      toast({ title: 'Cleared', description: 'All audit logs have been deleted' });
+      const results = await Promise.allSettled(logs.map(l => apiService.deleteAuditLog(String(l.id))));
+      const ok = results.filter(r => r.status === 'fulfilled').length;
+      const fail = results.length - ok;
+      toast({ title: 'Cleared', description: `Deleted ${ok} logs` + (fail ? ` (${fail} failed)` : '') });
       fetchAuditLogs();
     } catch (err) {
       console.error('Failed to clear logs', err);
@@ -82,13 +91,11 @@ export const AuditLogs: React.FC<{ onBack?: () => void }> = ({ onBack }) => {
     try {
       const now = Date.now();
       const cutoff = now - (range === '1d' ? 24*60*60*1000 : range === '7d' ? 7*24*60*60*1000 : 30*24*60*60*1000);
-      const toDelete = logs.filter(l => {
-        try { return new Date(l.created_at || '').getTime() >= cutoff; } catch { return false; }
-      });
-      for (const l of toDelete) {
-        try { await apiService.deleteAuditLog(l.id); } catch (e) { console.warn('Failed to delete log', l.id, e); }
-      }
-      toast({ title: 'Deleted', description: `${toDelete.length} logs deleted` });
+      const toDelete = logs.filter(l => parseCreatedAt(l.created_at) >= cutoff);
+      const results = await Promise.allSettled(toDelete.map(l => apiService.deleteAuditLog(String(l.id))));
+      const ok = results.filter(r => r.status === 'fulfilled').length;
+      const fail = results.length - ok;
+      toast({ title: 'Deleted', description: `${ok} logs deleted` + (fail ? ` (${fail} failed)` : '') });
       fetchAuditLogs();
     } catch (err) {
       console.error('Failed to delete range', err);
@@ -125,12 +132,14 @@ export const AuditLogs: React.FC<{ onBack?: () => void }> = ({ onBack }) => {
     let matchesTime = true;
     try {
       if (timeFilter !== 'all' && log.created_at) {
-        const now = new Date();
-        const created = new Date(log.created_at);
-        const diffMs = now.getTime() - created.getTime();
+        const now = Date.now();
+        const createdTs = parseCreatedAt(log.created_at);
+        const diffMs = now - createdTs;
         if (timeFilter === '5m') matchesTime = diffMs <= 5 * 60 * 1000;
         if (timeFilter === '30m') matchesTime = diffMs <= 30 * 60 * 1000;
         if (timeFilter === '1h') matchesTime = diffMs <= 60 * 60 * 1000;
+        if (timeFilter === '7d') matchesTime = diffMs <= 7 * 24 * 60 * 60 * 1000;
+        if (timeFilter === '30d') matchesTime = diffMs <= 30 * 24 * 60 * 60 * 1000;
       }
     } catch (e) { matchesTime = true; }
 
@@ -142,7 +151,7 @@ export const AuditLogs: React.FC<{ onBack?: () => void }> = ({ onBack }) => {
   return (
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center gap-4">
-        <Button variant="outline" onClick={onBack}>
+        <Button variant="outline" onClick={onBack} className="bg-gradient-to-r from-primary to-accent hover:from-primary/90 hover:to-accent/90 text-white">
           <ArrowLeft className="mr-2 h-4 w-4" /> Back
         </Button>
         <h1 className="text-2xl sm:text-3xl font-bold">Audit Logs</h1>
@@ -181,7 +190,7 @@ export const AuditLogs: React.FC<{ onBack?: () => void }> = ({ onBack }) => {
               <div className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-2">
                 <span className="text-sm text-muted-foreground">Time:</span>
                 <Select value={timeFilter} onValueChange={(v) => setTimeFilter(String(v))}>
-                  <SelectTrigger className="w-full sm:w-40">
+                  <SelectTrigger className="w-full sm:w-48">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -189,6 +198,8 @@ export const AuditLogs: React.FC<{ onBack?: () => void }> = ({ onBack }) => {
                     <SelectItem value="5m">Last 5 minutes</SelectItem>
                     <SelectItem value="30m">Last 30 minutes</SelectItem>
                     <SelectItem value="1h">Last hour</SelectItem>
+                    <SelectItem value="7d">Last 7 days</SelectItem>
+                    <SelectItem value="30d">Last 30 days</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
@@ -257,21 +268,21 @@ export const AuditLogs: React.FC<{ onBack?: () => void }> = ({ onBack }) => {
             )}
           </div>
 
-          {/* Desktop/table: table with horizontal scroll when needed */}
-          <div className="hidden md:block overflow-x-auto">
+          {/* Desktop/table */}
+          <div className="hidden md:block">
             {loading ? (
               <div className="flex justify-center py-8">
                 <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div>
               </div>
             ) : (
-              <Table className="min-w-[72rem]">
+              <Table className="w-full text-sm">
                 <TableHeader>
                   <TableRow>
-                    <TableHead>Doctor</TableHead>
-                    <TableHead>Action</TableHead>
-                    <TableHead>Details</TableHead>
-                    <TableHead>Time</TableHead>
-                    <TableHead>Actions</TableHead>
+                    <TableHead className="py-2">Doctor</TableHead>
+                    <TableHead className="py-2">Action</TableHead>
+                    <TableHead className="py-2">Details</TableHead>
+                    <TableHead className="py-2">Time</TableHead>
+                    <TableHead className="py-2">Actions</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -282,41 +293,63 @@ export const AuditLogs: React.FC<{ onBack?: () => void }> = ({ onBack }) => {
                   ) : (
                     filteredLogs.map(log => (
                       <TableRow key={log.id}>
-                        <TableCell>
+                        <TableCell className="align-top py-2">
                           <div>
-                            <p className="font-medium">{log.profiles?.doctor_name || 'Unknown'}</p>
-                            <p className="text-sm text-muted-foreground">{log.profiles?.username || '-'}</p>
+                            <p className="font-medium leading-tight">{log.profiles?.doctor_name || 'Unknown'}</p>
+                            <p className="text-xs text-muted-foreground leading-tight break-words">{log.profiles?.username || '-'}</p>
                           </div>
                         </TableCell>
-                        <TableCell>{getActionBadge(log.action)}</TableCell>
-                        <TableCell className="max-w-2xl break-words">
-                          {log.details ? (
-                            (() => {
-                              let detailsObj: any = log.details;
-                              if (typeof detailsObj === 'string') {
-                                try { detailsObj = JSON.parse(detailsObj); } catch (e) { return <div className="text-sm">{detailsObj}</div>; }
-                              }
-                              if (typeof detailsObj === 'object' && detailsObj !== null) {
-                                return (
-                                  <div className="text-sm">
-                                    {Object.entries(detailsObj).map(([key, value]) => (
-                                      <div key={key} className="break-words">
-                                        <span className="font-medium">{key}:</span> {String(value)}
-                                      </div>
-                                    ))}
-                                  </div>
-                                );
-                              }
-                              return <div className="text-sm">{String(detailsObj)}</div>;
-                            })()
-                          ) : '-'}
+                        <TableCell className="align-top py-2 min-w-[110px] w-[110px]">
+                          <span className="inline-block align-middle max-w-full">
+                            <span className="block max-w-full truncate">
+                              {getActionBadge(log.action)}
+                            </span>
+                          </span>
                         </TableCell>
-                        <TableCell>
-                          <div className="text-sm text-muted-foreground">{log.created_at ? timeAgo(log.created_at) : '-'}</div>
-                          <div className="text-xs text-muted-foreground">{log.created_at ? new Date(log.created_at).toLocaleString() : ''}</div>
+                        <TableCell className="align-top py-2">
+                          {(() => {
+                            // Build a compact, single-line preview for details to avoid widening the table
+                            let preview = '-';
+                            if (log.details) {
+                              try {
+                                if (typeof log.details === 'string') {
+                                  // Try parse; if fails, use raw string
+                                  try {
+                                    const parsed = JSON.parse(log.details);
+                                    if (parsed && typeof parsed === 'object') {
+                                      preview = Object.entries(parsed)
+                                        .map(([k, v]) => `${k}: ${String(v)}`)
+                                        .join(', ');
+                                    } else {
+                                      preview = String(log.details);
+                                    }
+                                  } catch {
+                                    preview = String(log.details);
+                                  }
+                                } else if (typeof log.details === 'object') {
+                                  preview = Object.entries(log.details as Record<string, unknown>)
+                                    .map(([k, v]) => `${k}: ${String(v)}`)
+                                    .join(', ');
+                                } else {
+                                  preview = String(log.details);
+                                }
+                              } catch {
+                                preview = String(log.details);
+                              }
+                            }
+                            return (
+                              <div className="max-w-[48ch] overflow-hidden text-ellipsis whitespace-nowrap text-sm" title={preview}>
+                                {preview}
+                              </div>
+                            );
+                          })()}
                         </TableCell>
-                        <TableCell>
-                          <div className="flex gap-2">
+                        <TableCell className="align-top py-2">
+                          <div className="text-xs text-muted-foreground leading-tight">{log.created_at ? timeAgo(log.created_at) : '-'}</div>
+                          <div className="text-[10px] text-muted-foreground leading-tight break-words">{log.created_at ? new Date(log.created_at).toLocaleString() : ''}</div>
+                        </TableCell>
+                        <TableCell className="align-top py-2">
+                          <div className="flex gap-1">
                             <Button variant="ghost" size="sm" onClick={() => copyDetails(log.details)}>Copy</Button>
                             <Button variant="destructive" size="sm" onClick={() => handleDeleteLog(log.id)}>Delete</Button>
                           </div>

@@ -166,7 +166,7 @@ export const MedicalDashboard = ({ records: initialRecords, onNavigateToSearch, 
           <CardContent>
             <div className="space-y-4">
               <p className="text-sm text-muted-foreground">Use the Search page for quick and advanced searches.</p>
-              <Button variant="outline" onClick={() => { if (onNavigateToSearch) onNavigateToSearch(); window.location.href = '/search/advanced'; }}>Go to Search</Button>
+              <Button variant="outline" onClick={() => { if (onNavigateToSearch) onNavigateToSearch(); else window.location.href = '/search'; }}>Go to Search</Button>
             </div>
           </CardContent>
         </Card>

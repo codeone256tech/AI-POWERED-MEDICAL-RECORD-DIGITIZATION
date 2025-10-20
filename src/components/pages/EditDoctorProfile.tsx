@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useAuth } from '@/hooks/useAuth';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -10,7 +11,7 @@ import { apiService } from '@/services/apiService';
 
 interface Doctor {
   id: string;
-  user_id: string;
+  user_id?: string;
   doctor_name: string;
   username: string;
   role: 'admin' | 'doctor';
@@ -26,6 +27,8 @@ interface EditDoctorProfileProps {
 export const EditDoctorProfile = ({ doctor, onBack, onSuccess }: EditDoctorProfileProps) => {
   const [isLoading, setIsLoading] = useState(false);
   const { toast } = useToast();
+  const { user } = useAuth();
+  const isSelf = user?.username && doctor?.username && user.username === doctor.username;
 
   const [formData, setFormData] = useState({
     name: doctor.doctor_name,
@@ -43,7 +46,9 @@ export const EditDoctorProfile = ({ doctor, onBack, onSuccess }: EditDoctorProfi
 
     try {
       const targetId = doctor.user_id || doctor.id;
-      await apiService.updateDoctorProfile(targetId, formData);
+      // Prevent role changes when editing own account by sending payload without role
+      const payload = isSelf ? { username: formData.username, name: formData.name } : formData;
+      await apiService.updateDoctorProfile(targetId, payload as any);
 
   await apiService.createAuditLog({ user_id: apiService.getCurrentUser()?.id || null, action: 'UPDATE', details: JSON.stringify({ resource: 'user', resource_id: targetId, old: { name: doctor.doctor_name, username: doctor.username, role: doctor.role }, new: formData }) });
 
@@ -69,7 +74,7 @@ export const EditDoctorProfile = ({ doctor, onBack, onSuccess }: EditDoctorProfi
     <div className="max-w-2xl mx-auto space-y-6">
       {/* Header */}
       <div className="flex items-center gap-4">
-        <Button variant="outline" onClick={onBack}>
+        <Button variant="outline" onClick={onBack} className="bg-gradient-to-r from-primary to-accent hover:from-primary/90 hover:to-accent/90 text-white">
           <ArrowLeft className="mr-2 h-4 w-4" />
           Back
         </Button>
@@ -116,22 +121,24 @@ export const EditDoctorProfile = ({ doctor, onBack, onSuccess }: EditDoctorProfi
               </div>
             </div>
 
-            {/* Role */}
-            <div className="space-y-2">
-              <Label htmlFor="role">Role</Label>
-              <Select
-                value={formData.role}
-                onValueChange={(value) => handleChange('role', value as 'admin' | 'doctor')}
-              >
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="doctor">Doctor</SelectItem>
-                  <SelectItem value="admin">Administrator</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
+            {/* Role: hidden/disabled when editing your own account */}
+            {!isSelf && (
+              <div className="space-y-2">
+                <Label htmlFor="role">Role</Label>
+                <Select
+                  value={formData.role}
+                  onValueChange={(value) => handleChange('role', value as 'admin' | 'doctor')}
+                >
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="doctor">Doctor</SelectItem>
+                    <SelectItem value="admin">Administrator</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
 
             {/* Submit */}
             <Button type="submit" className="w-full" disabled={isLoading}>

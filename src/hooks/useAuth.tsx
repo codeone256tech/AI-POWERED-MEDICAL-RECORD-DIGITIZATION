@@ -77,6 +77,24 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
       setLoading(false);
     }, 3000);
 
+    const enrichNameIfMissing = async (u: any, accessToken: string | null) => {
+      try {
+        if (!u?.name && accessToken) {
+          const resp = await axios.get('http://localhost:3001/api/doctors', { headers: { Authorization: `Bearer ${accessToken}` } });
+          const list = resp?.data?.doctors || [];
+          const match = list.find((d: any) => String(d.username).toLowerCase() === String(u.username).toLowerCase());
+          if (match && match.doctor_name) {
+            u.name = match.doctor_name;
+            localStorage.setItem('user', JSON.stringify(u));
+            setUser(u);
+            setDoctorName(u.name);
+          }
+        }
+      } catch (e) {
+        // ignore enrich errors; fall back to username
+      }
+    };
+
     (async () => {
       try {
         const resp = await fetch('http://localhost:3001/api/auth/me', {
@@ -108,6 +126,8 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
           setUser(meUser);
           setDoctorName(meUser.name || null);
           setUserRole(meUser.role || null);
+          // Try to enrich missing name from doctors list
+          await enrichNameIfMissing(meUser, token);
         }
       } catch (err: any) {
         if (err.name === 'AbortError') {
@@ -157,6 +177,24 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
           setUser(meUser);
           setDoctorName(meUser.name || null);
           setUserRole(meUser.role || null);
+          // Enrich missing name via doctors list
+          await (async () => {
+            try {
+              if (!meUser?.name) {
+                const listResp = await axios.get('http://localhost:3001/api/doctors', { headers: { Authorization: `Bearer ${response.data.access_token}` } });
+                const list = listResp?.data?.doctors || [];
+                const match = list.find((d: any) => String(d.username).toLowerCase() === String(meUser.username).toLowerCase());
+                if (match && match.doctor_name) {
+                  meUser.name = match.doctor_name;
+                  localStorage.setItem('user', JSON.stringify(meUser));
+                  setUser(meUser);
+                  setDoctorName(meUser.name);
+                }
+              }
+            } catch (e) {
+              // ignore
+            }
+          })();
         } else {
           // fallback: use the user returned from signin but normalize role
           // prefer role from JWT payload if available
@@ -176,6 +214,22 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
           setUser(loggedUser);
           setDoctorName(loggedUser.name || null);
           setUserRole(loggedUser.role || null);
+          // Attempt to enrich missing name as well
+          try {
+            if (!loggedUser?.name) {
+              const listResp = await axios.get('http://localhost:3001/api/doctors', { headers: { Authorization: `Bearer ${response.data.access_token}` } });
+              const list = listResp?.data?.doctors || [];
+              const match = list.find((d: any) => String(d.username).toLowerCase() === String(loggedUser.username).toLowerCase());
+              if (match && match.doctor_name) {
+                loggedUser.name = match.doctor_name;
+                localStorage.setItem('user', JSON.stringify(loggedUser));
+                setUser(loggedUser);
+                setDoctorName(loggedUser.name);
+              }
+            }
+          } catch (e) {
+            // ignore
+          }
         }
       } catch (e) {
         // fallback to provided user
@@ -195,6 +249,23 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
         setUser(loggedUser);
         setDoctorName(loggedUser.name || null);
         setUserRole(loggedUser.role || null);
+        // Attempt to enrich missing name as well
+        try {
+          const token = response?.data?.access_token || localStorage.getItem('auth_token');
+          if (!loggedUser?.name && token) {
+            const listResp = await axios.get('http://localhost:3001/api/doctors', { headers: { Authorization: `Bearer ${token}` } });
+            const list = listResp?.data?.doctors || [];
+            const match = list.find((d: any) => String(d.username).toLowerCase() === String(loggedUser.username).toLowerCase());
+            if (match && match.doctor_name) {
+              loggedUser.name = match.doctor_name;
+              localStorage.setItem('user', JSON.stringify(loggedUser));
+              setUser(loggedUser);
+              setDoctorName(loggedUser.name);
+            }
+          }
+        } catch (e2) {
+          // ignore
+        }
       }
 
       return {};

@@ -1,5 +1,6 @@
 // Local API service for MySQL backend
-export const API_BASE_URL = 'http://localhost:3001/api'; // Local backend URL
+// Use relative path so Vite dev proxy handles CORS in development, and same-origin in production
+export const API_BASE_URL = '/api';
 
 export interface User {
   id: number;
@@ -60,8 +61,16 @@ class APIService {
     ...providedHeaders,
   };
 
+    const doFetch = async (targetUrl: string) => {
+      return fetch(targetUrl, { ...options, headers });
+    };
+
     try {
-      const response = await fetch(url, { ...options, headers });
+      let response = await doFetch(url);
+      // If network failed entirely, try a fallback host once (localhost -> 127.0.0.1)
+      if (!response) {
+        throw new TypeError('No response object returned');
+      }
 
       // Handle 204 No Content
       if (response.status === 204) return null;
@@ -79,14 +88,47 @@ class APIService {
       }
 
       if (!response.ok) {
-        throw new Error((data && data.error) || `HTTP error! status: ${response.status}`);
+        // Construct a richer error message if server provided details
+        let message = `HTTP error! status: ${response.status}`;
+        if (data && typeof data === 'object') {
+          const parts: string[] = [];
+          if ((data as any).error) parts.push(String((data as any).error));
+          if ((data as any).detail) parts.push(String((data as any).detail));
+          if (parts.length) message = parts.join(': ');
+        } else if (typeof data === 'string' && data.trim()) {
+          message = data;
+        }
+        throw new Error(message);
       }
 
       return data;
     } catch (error) {
       // Detect common network / CORS failures and give a clearer message for debugging
       console.error('API request failed:', error);
-      if (error instanceof TypeError && String(error.message).toLowerCase().includes('failed to fetch')) {
+      const msg = String((error as any)?.message || '').toLowerCase();
+      const isNetwork = error instanceof TypeError && (msg.includes('failed to fetch') || msg.includes('networkerror') || msg.includes('cors'));
+      if (isNetwork) {
+        try {
+          // Retry with 127.0.0.1 if original used localhost
+          if (url.includes('localhost')) {
+            const altUrl = url.replace('localhost', '127.0.0.1');
+            console.warn('[apiService] Retrying request via 127.0.0.1 fallback:', altUrl);
+            const resp = await fetch(altUrl, { ...options, headers });
+            // Handle 204 No Content
+            if (resp.status === 204) return null;
+            const t = await resp.text();
+            let d: any = null;
+            if (t) {
+              try { d = JSON.parse(t); } catch { d = t; }
+            }
+            if (!resp.ok) {
+              throw new Error((d && (d.error || d.detail)) || `HTTP error! status: ${resp.status}`);
+            }
+            return d;
+          }
+        } catch (e2) {
+          // fall through to generic message
+        }
         throw new Error('Network error or CORS issue: failed to reach the backend. Ensure the API server is running and CORS (Access-Control-Allow-Origin) allows this origin.');
       }
       // If the error is a thrown Error with message, surface it
@@ -357,6 +399,13 @@ class APIService {
     return this.request(`/doctors/${userId}`, {
       method: 'PUT',
       body: JSON.stringify(updates),
+    });
+  }
+
+  async createDoctorProfile(payload: { username: string; password: string; name: string; role?: string }): Promise<any> {
+    return this.request('/doctors', {
+      method: 'POST',
+      body: JSON.stringify(payload),
     });
   }
 

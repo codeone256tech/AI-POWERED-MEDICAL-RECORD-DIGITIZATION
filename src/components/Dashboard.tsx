@@ -2,7 +2,7 @@ import { useState, useEffect, useMemo } from 'react';
 import { Button } from '@/components/ui/button';
 import { useAuth } from '@/hooks/useAuth';
 import { useToast } from '@/components/ui/use-toast';
-import { apiService, DashboardMedicalRecord } from '@/services/apiService';
+import { apiService } from '@/services/apiService';
 import { RecordsProvider, useRecords } from '@/context/RecordsContext';
 import { DashboardSidebar } from './DashboardSidebar';
 import { RecordTable } from './RecordTable';
@@ -15,6 +15,9 @@ import { PatientSearch } from './PatientSearch';
 import { LoadingSpinner } from './LoadingSpinner';
 import { SearchBar } from './SearchBar';
 import { Search } from 'lucide-react';
+
+// Local type for dashboard records (normalized shape from RecordsContext)
+type DashboardMedicalRecord = any;
 
 type SortField = 'patient_name' | 'age' | 'gender' | 'date_recorded';
 type SortDirection = 'asc' | 'desc';
@@ -68,7 +71,7 @@ const DashboardInner = ({ onNewScan }: DashboardProps) => {
 
   const handleDeleteRecord = async (recordId: string) => {
     try {
-      await apiService.deleteMedicalRecord(recordId);
+      await apiService.deleteMedicalRecord(Number(recordId));
       toast({ title: 'Deleted', description: 'Record deleted successfully' });
       await fetchRecords();
     } catch (err) {
@@ -81,14 +84,18 @@ const DashboardInner = ({ onNewScan }: DashboardProps) => {
     if (!user) return;
     setIsSaving(true);
     try {
-      await apiService.updateDoctorProfile(String((user as any).id), { username: (user as any).username, name: nameInput });
+      const uid = String((user as any).id || '');
+      const uname = (user as any)?.username || '';
+      if (!uid || !uname) throw new Error('Missing user id/username');
+      await apiService.updateDoctorProfile(uid, { username: uname, name: nameInput });
       const updated = { ...(user as any), name: nameInput };
       localStorage.setItem('user', JSON.stringify(updated));
       toast({ title: 'Saved', description: 'Profile updated' });
       window.location.reload();
     } catch (err) {
       console.error('Save profile failed', err);
-      toast({ title: 'Error', description: 'Failed to save profile', variant: 'destructive' });
+      const msg = (err as any)?.message || 'Failed to save profile';
+      toast({ title: 'Error', description: msg, variant: 'destructive' });
     } finally {
       setIsSaving(false);
     }
@@ -140,10 +147,19 @@ const DashboardInner = ({ onNewScan }: DashboardProps) => {
 
   if (loading) return <LoadingSpinner />;
   return (
-    <div className="min-h-screen flex bg-background">
+    <div
+      className="min-h-screen flex relative"
+      style={{
+        backgroundImage: `url(${new URL('../assets/all page Background.png', import.meta.url).href})`,
+        backgroundSize: 'cover',
+        backgroundPosition: 'center',
+        backgroundRepeat: 'no-repeat',
+      }}
+    >
+      <div className="absolute inset-0 bg-black/30 pointer-events-none" aria-hidden="true" />
       {/* Sidebar for md+ screens */}
-      <div className="hidden md:block">
-        <DashboardSidebar currentView={currentView} onViewChange={setCurrentView} />
+      <div className="hidden md:block relative z-20">
+        <DashboardSidebar currentView={currentView} onViewChange={(v) => setCurrentView(v as any)} />
       </div>
 
       {/* Mobile overlay sidebar */}
@@ -151,12 +167,12 @@ const DashboardInner = ({ onNewScan }: DashboardProps) => {
         <div className="fixed inset-0 z-40 md:hidden">
           <div className="absolute inset-0 bg-black/40" onClick={() => setMobileSidebarOpen(false)} />
           <div className="absolute left-0 top-0 bottom-0 max-w-full bg-card border-r border-border">
-            <DashboardSidebar currentView={currentView} onViewChange={(v) => { setCurrentView(v); setMobileSidebarOpen(false); }} onCloseMobile={() => setMobileSidebarOpen(false)} />
+            <DashboardSidebar currentView={currentView} onViewChange={(v) => { setCurrentView(v as any); setMobileSidebarOpen(false); }} onCloseMobile={() => setMobileSidebarOpen(false)} />
           </div>
         </div>
       )}
 
-      <div className="flex-1 p-4 md:p-6">
+  <div className="flex-1 p-4 md:p-6 relative z-10 text-black">
         {/* Header: show greeting on dashboard, show page heading on records view */}
         <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-6">
           {/* Mobile menu button */}
@@ -170,10 +186,10 @@ const DashboardInner = ({ onNewScan }: DashboardProps) => {
           </div>
           <div>
             {currentView === 'dashboard' && (
-              <p className="text-muted-foreground">Hey, {(doctorName || (user as any)?.name || (user as any)?.username) ?? 'Doctor'}! Welcome.</p>
+              <p className="text-white">Hey, {((user as any)?.name || (user as any)?.username || doctorName || 'User')}! Welcome.</p>
             )}
             {currentView === 'records' && (
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 text-white">
                 <Search className="h-5 w-5" />
                 <h2 className="text-2xl font-semibold">Medical Records ({sortedAndFilteredRecords.length})</h2>
               </div>
@@ -203,28 +219,28 @@ const DashboardInner = ({ onNewScan }: DashboardProps) => {
   {currentView === 'analytics' && <MedicalAnalytics records={records} />}
   {currentView === 'search' && <PatientSearch records={records} initialSearchTerm={searchTerm} />}
         {currentView === 'settings' && (
-          <div className="space-y-4 max-w-lg">
-            <h2 className="text-xl font-semibold">Profile Settings</h2>
+          <div className="space-y-4 max-w-xl">
+            <h2 className="text-xl font-semibold text-white">Profile Settings</h2>
 
-            <div className="space-y-2">
-              <label className="text-sm">Display Name</label>
+            <div className="space-y-4">
+              <label className="text-sm mb-2 text-white">Display Name</label>
               <input
-                className="w-full border rounded px-3 py-2"
+                className="w-full max-w-sm border rounded px-3 py-2 ml-2 text-black placeholder:text-gray-500"
                 value={nameInput}
                 onChange={e => setNameInput(e.target.value)}
                 placeholder="Your display name"
               />
-              <p className="text-sm text-muted-foreground">Username: {(user as any)?.username}</p>
+              <p className="text-sm text-white/90 mt-2">Username: {(user as any)?.username}</p>
               <div className="flex gap-2">
-                <Button onClick={handleSaveProfile} disabled={isSaving}>{isSaving ? 'Saving...' : 'Save'}</Button>
-                <Button variant="ghost" onClick={() => { setNameInput(doctorName || (user as any)?.name || (user as any)?.username || ''); }}>Reset</Button>
+                <Button onClick={handleSaveProfile} disabled={isSaving || !nameInput || nameInput === (doctorName || (user as any)?.name || (user as any)?.username || '')}>{isSaving ? 'Saving...' : 'Save'}</Button>
+                <Button onClick={() => { setNameInput(doctorName || (user as any)?.name || (user as any)?.username || ''); }}>Reset</Button>
               </div>
             </div>
 
             <div className="pt-4 space-y-2">
-              <h3 className="text-lg font-medium">Change Password</h3>
-              <input type="password" placeholder="Current password" className="w-full border rounded px-3 py-2" value={currentPassword} onChange={e => setCurrentPassword(e.target.value)} />
-              <input type="password" placeholder="New password" className="w-full border rounded px-3 py-2" value={newPassword} onChange={e => setNewPassword(e.target.value)} />
+              <h3 className="text-lg font-medium text-white">Change Password</h3>
+              <input type="password" placeholder="Current password" className="w-full max-w-sm border rounded px-3 py-2" value={currentPassword} onChange={e => setCurrentPassword(e.target.value)} />
+              <input type="password" placeholder="New password" className="w-full max-w-sm border rounded px-3 py-2" value={newPassword} onChange={e => setNewPassword(e.target.value)} />
               <div className="flex gap-2">
                 <Button onClick={handleChangePassword} disabled={isChanging}>{isChanging ? 'Changing...' : 'Change Password'}</Button>
               </div>
@@ -239,7 +255,14 @@ const DashboardInner = ({ onNewScan }: DashboardProps) => {
           {/* Dialogs */}
           <RecordDetailsDialog record={selectedRecord} onClose={() => setSelectedRecord(null)} />
           <EditableRecordDialog record={editingRecord} onClose={() => setEditingRecord(null)} onUpdate={handleRecordUpdate} />
-          <DeleteAccountDialog open={showDeleteAccount} onClose={() => setShowDeleteAccount(false)} onDelete={signOut} />
+          <DeleteAccountDialog
+            open={showDeleteAccount}
+            onClose={() => setShowDeleteAccount(false)}
+            onDelete={async () => {
+              // Dialog performs the delete; here we just sign out/redirect
+              await signOut();
+            }}
+          />
         </div>
       </div>
   );

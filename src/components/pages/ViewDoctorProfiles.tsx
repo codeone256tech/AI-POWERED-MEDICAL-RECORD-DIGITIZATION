@@ -7,6 +7,7 @@ import { Badge } from '@/components/ui/badge';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Search, Plus, Edit, Trash2, MoreVertical, ArrowLeft } from 'lucide-react';
 import { useToast } from '@/components/ui/use-toast';
+import { useAuth } from '@/hooks/useAuth';
 import { apiService } from '@/services/apiService';
 
 interface Doctor {
@@ -25,11 +26,12 @@ interface ViewDoctorProfilesProps {
   onRefresh?: () => void;
 }
 
-export const ViewDoctorProfiles = ({ onBack, onEdit, onAdd }: ViewDoctorProfilesProps) => {
+export const ViewDoctorProfiles = ({ onBack, onEdit, onAdd, onRefresh }: ViewDoctorProfilesProps) => {
   const [doctors, setDoctors] = useState<Doctor[]>([]);
   const [searchTerm, setSearchTerm] = useState('');
   const [loading, setLoading] = useState(true);
   const { toast } = useToast();
+  const { user } = useAuth();
 
   useEffect(() => { fetchDoctors(); }, []);
 
@@ -56,9 +58,10 @@ export const ViewDoctorProfiles = ({ onBack, onEdit, onAdd }: ViewDoctorProfiles
     if (!confirm(`Are you sure you want to delete ${doctor.doctor_name}?`)) return;
     try {
       await apiService.deleteDoctorProfile(doctor.id);
-      await apiService.createAuditLog({ user_id: apiService.getCurrentUser()?.id || null, action: 'DELETE', details: `Deleted user: ${doctor.doctor_name} (${doctor.username})`, resource_type: 'user', resource_id: doctor.id });
+  await apiService.createAuditLog({ user_id: apiService.getCurrentUser()?.id || null, action: 'DELETE', details: `Deleted user: ${doctor.doctor_name} (${doctor.username})`, resource_type: 'user', resource_id: doctor.id });
       toast({ title: 'Success', description: 'User deleted successfully' });
-      fetchDoctors();
+  fetchDoctors();
+  onRefresh && onRefresh();
     } catch (error) {
       console.error('Error deleting doctor:', error);
       toast({ title: 'Error', description: 'Failed to delete user', variant: 'destructive' });
@@ -73,26 +76,26 @@ export const ViewDoctorProfiles = ({ onBack, onEdit, onAdd }: ViewDoctorProfiles
     <div className="space-y-6">
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-4">
-          <Button variant="outline" onClick={onBack}>
+          <Button variant="outline" onClick={onBack} className="bg-gradient-to-r from-primary to-accent hover:from-primary/90 hover:to-accent/90 text-white">
             <ArrowLeft className="mr-2 h-4 w-4" />
             Back
           </Button>
           <h1 className="text-3xl font-bold">Users</h1>
         </div>
-        <Button onClick={onAdd}>
+        <Button onClick={() => { onAdd(); onRefresh && onRefresh(); }}>
           <Plus className="mr-2 h-4 w-4" />
-          Add User
+          Add Account
         </Button>
       </div>
 
-      <Card>
-        <CardHeader>
+  <Card className="w-full max-w-5xl mx-auto p-2 md:p-4">
+        <CardHeader className="py-2">
           <div className="relative max-w-sm">
             <div className="absolute inset-y-0 left-3 hidden md:flex items-center h-full text-muted-foreground"><Search className="h-4 w-4" /></div>
             <Input placeholder="Search users..." className="pl-3 md:pl-12" value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} />
           </div>
         </CardHeader>
-        <CardContent>
+        <CardContent className="p-2">
           {loading ? (
             <div className="flex justify-center py-8"><div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary" /></div>
           ) : (
@@ -116,7 +119,9 @@ export const ViewDoctorProfiles = ({ onBack, onEdit, onAdd }: ViewDoctorProfiles
                           </DropdownMenuTrigger>
                           <DropdownMenuContent>
                             <DropdownMenuItem onClick={() => onEdit(doctor)}><Edit className="mr-2 h-4 w-4" />Edit</DropdownMenuItem>
-                            {doctor.username !== 'admin' && (<DropdownMenuItem onClick={() => handleDelete(doctor)} className="text-destructive"><Trash2 className="mr-2 h-4 w-4" />Delete</DropdownMenuItem>)}
+                            {user?.username !== doctor.username && (
+                              <DropdownMenuItem onClick={() => handleDelete(doctor)} className="text-destructive"><Trash2 className="mr-2 h-4 w-4" />Delete</DropdownMenuItem>
+                            )}
                           </DropdownMenuContent>
                         </DropdownMenu>
                       </div>
@@ -125,8 +130,8 @@ export const ViewDoctorProfiles = ({ onBack, onEdit, onAdd }: ViewDoctorProfiles
                 )}
               </div>
 
-              <div className="hidden md:block">
-                <Table>
+              <div className="hidden md:block overflow-x-auto">
+                <Table className="text-sm [&_tr]:h-9 [&_th]:px-2 [&_th]:py-1 [&_th]:text-xs [&_td]:px-2 [&_td]:py-1 [&_td]:align-top [&_td]:text-sm [&_td]:whitespace-normal [&_td]:break-words [&_td:nth-child(2)]:max-w-[12rem] [&_td:nth-child(2)]:truncate [&_td:nth-child(4)]:whitespace-nowrap">
                   <TableHeader>
                     <TableRow>
                       <TableHead>Name</TableHead>
@@ -153,7 +158,9 @@ export const ViewDoctorProfiles = ({ onBack, onEdit, onAdd }: ViewDoctorProfiles
                               </DropdownMenuTrigger>
                               <DropdownMenuContent>
                                 <DropdownMenuItem onClick={() => onEdit(doctor)}><Edit className="mr-2 h-4 w-4" />Edit</DropdownMenuItem>
-                                {doctor.username !== 'admin' && (<DropdownMenuItem onClick={() => handleDelete(doctor)} className="text-destructive"><Trash2 className="mr-2 h-4 w-4" />Delete</DropdownMenuItem>)}
+                                {user?.username !== doctor.username && (
+                                  <DropdownMenuItem onClick={() => handleDelete(doctor)} className="text-destructive"><Trash2 className="mr-2 h-4 w-4" />Delete</DropdownMenuItem>
+                                )}
                               </DropdownMenuContent>
                             </DropdownMenu>
                           </TableCell>

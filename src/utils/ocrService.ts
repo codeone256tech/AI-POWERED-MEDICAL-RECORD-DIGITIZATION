@@ -19,23 +19,30 @@ export class OCRService {
       // Post-process for medical handwriting
       let text = result.data.text;
       
-      // Common OCR corrections for medical handwriting
-      const corrections = {
-        'l': 'I', // lowercase l often mistaken for I
-        'rn': 'm', // rn combination often mistaken for m
-        'vv': 'w', // double v for w
-        '6': 'G', // 6 often mistaken for G in handwriting
-        '0': 'O', // 0 often mistaken for O
-        '5': 'S', // 5 often mistaken for S
-        'ii': 'n', // double i for n
-        'cl': 'd', // cl combination for d
-      };
-      
-      // Apply corrections while preserving word boundaries
-      for (const [wrong, correct] of Object.entries(corrections)) {
-        const regex = new RegExp(`\\b${wrong}\\b`, 'gi');
-        text = text.replace(regex, correct);
+      // Common OCR corrections for medical handwriting (safe subset)
+      // NOTE: Avoid digit->letter replacements (e.g., 0->O, 5->S) to prevent corrupting numeric fields like age/BP.
+      const safeReplacements: Array<[string, string]> = [
+        ['rn', 'm'], // rn -> m
+        ['vv', 'w'], // vv -> w
+        ['ii', 'n'], // ii -> n
+        ['cl', 'd'], // cl -> d
+      ];
+
+      // Apply corrections to alphabetic tokens only, preserving whitespace and punctuation
+      const parts = text.split(/(\s+)/);
+      for (let i = 0; i < parts.length; i++) {
+        const token = parts[i];
+        // Only attempt corrections on purely alphabetic tokens to avoid altering numbers/units
+        if (/^[A-Za-z]+$/.test(token)) {
+          let corrected = token;
+          for (const [wrong, correct] of safeReplacements) {
+            // Use case-sensitive replacement; we target typical lowercase mis-OCR
+            corrected = corrected.replace(new RegExp(wrong, 'g'), correct);
+          }
+          parts[i] = corrected;
+        }
       }
+      text = parts.join('');
       
       return text;
     } catch (error) {
@@ -61,7 +68,8 @@ export class OCRService {
       name: /(?:name|patient|pt|mr|mrs|miss|dr)[:\s]*([a-zA-Z\s.'-]+)/i,
       age: /(?:age|yrs?|years?|y\/o|born)[:\s]*(\d{1,3}|[1-9]\d?)/i,
       gender: /(?:gender|sex|male|female|m\/f|patient)[:\s]*(male|female|m|f|man|woman)/i,
-      date: /(?:date|visit|seen|examined|today)[:\s]*(\d{1,2}[\/\-\.]\d{1,2}[\/\-\.]\d{2,4})/i,
+  // Remove unnecessary escapes inside the character class to satisfy linting
+  date: /(?:date|visit|seen|examined|today)[:\s]*(\d{1,2}[/\-.]\d{1,2}[/\-.]\d{2,4})/i,
       diagnosis: /(?:diagnosis|dx|condition|problem|complain|chief|complaint|presenting)[:\s]*([^,\n\r]+)/i,
       prescription: /(?:prescription|rx|medication|medicine|drug|treatment|advised|prescribed)[:\s]*([^,\n\r]+)/i
     };
@@ -102,17 +110,24 @@ export class OCRService {
       }
     }
 
-    // Fallback: try to extract from unstructured text
+    // Fallbacks: try to extract from unstructured text with simple context guards
     if (!fields.patientName) {
-      // Look for names (capitalized words)
-      const nameMatch = text.match(/[A-Z][a-z]+ [A-Z][a-z]+/);
-      if (nameMatch) fields.patientName = nameMatch[0];
+      // Look for capitalized name-like phrases (at least two words), avoid common medical headers
+      const nameMatch = text.match(/\b([A-Z][a-z]+(?:\s+[A-Z][a-z]+)+)\b/);
+      if (nameMatch) {
+        const candidate = nameMatch[1];
+        const forbidden = /(Blood|Pressure|Chief|Complaint|Date|Medical|Record|Diagnosis|Prescription|Doctor|Patient)/;
+        if (!forbidden.test(candidate)) {
+          fields.patientName = candidate;
+        }
+      }
     }
 
     if (!fields.age) {
-      // Look for standalone numbers that could be age
-      const ageMatch = text.match(/\b([1-9]\d?|100)\b/);
-      if (ageMatch) fields.age = ageMatch[1];
+      // Prefer age with explicit context like "Age: 45", "45 yrs", or "45 y/o"
+      const withLabel = text.match(/(?:age[:\s]*)(\d{1,2}|100)\s*(?:y\/o|yrs?|years?)/i);
+      const withUnits = withLabel || text.match(/\b(\d{1,2}|100)\s*(?:y\/o|yrs?|years?)\b/i);
+      if (withUnits) fields.age = withUnits[1];
     }
 
     return fields;

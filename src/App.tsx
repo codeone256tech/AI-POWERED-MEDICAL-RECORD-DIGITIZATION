@@ -24,7 +24,6 @@ const App = () => (
             <Route path="/" element={<Index />} />
             <Route path="/record/:patientId" element={<RecordPage />} />
             <Route path="/search" element={<PatientSearch />} />
-            <Route path="/search/advanced" element={<PatientSearch />} />
             {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
             <Route path="*" element={<NotFound />} />
           </Routes>

@@ -33,24 +33,21 @@ export const AddDoctorProfile = ({ onBack, onSuccess }: AddDoctorProfileProps) =
     setIsLoading(true);
 
     try {
-      // Create doctor profile via admin API (avoid using signUp which logs in)
-      const created = await apiService.request('/doctors', {
-        method: 'POST',
-        body: JSON.stringify({
-          name: formData.name,
-          username: formData.username,
-          password: formData.password,
-          role: formData.role
-        })
+      // Create account via admin API (avoid using signUp which logs in)
+      const created = await apiService.createDoctorProfile({
+        name: formData.name,
+        username: formData.username,
+        password: formData.password,
+        role: formData.role
       });
 
   // Log audit event
   await apiService.createAuditLog({ user_id: apiService.getCurrentUser()?.id || null, action: 'CREATE', details: `Created user: ${formData.name} (${formData.username})`, resource_type: 'user', resource_id: created?.doctor?.id || null });
 
-      toast({
-        title: "Success",
-        description: `Doctor profile for ${formData.name} created successfully`,
-      });
+          toast({
+            title: "Success",
+            description: `Account created successfully`,
+          });
 
       onSuccess();
     } catch (error: any) {
@@ -69,17 +66,16 @@ export const AddDoctorProfile = ({ onBack, onSuccess }: AddDoctorProfileProps) =
     <div className="max-w-2xl mx-auto space-y-6">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center gap-4">
-        <Button variant="outline" onClick={onBack}>
+        <Button variant="outline" onClick={onBack} className="bg-gradient-to-r from-primary to-accent hover:from-primary/90 hover:to-accent/90 text-white">
           <ArrowLeft className="mr-2 h-4 w-4" />
           Back
         </Button>
-        <h1 className="text-2xl sm:text-3xl font-bold">Add Doctor Profile</h1>
       </div>
 
       {/* Form Card */}
       <Card>
         <CardHeader>
-          <CardTitle>Create New Doctor Account</CardTitle>
+             <CardTitle>Create New Account</CardTitle>
         </CardHeader>
         <CardContent>
           <form onSubmit={handleSubmit} className="space-y-4">
@@ -123,7 +119,7 @@ export const AddDoctorProfile = ({ onBack, onSuccess }: AddDoctorProfileProps) =
                 <div className="absolute inset-y-0 left-3 hidden md:flex items-center h-full text-muted-foreground"><Key className="h-4 w-4" /></div>
                 <Input
                   id="password"
-                  type="password"
+                  type="text"
                   placeholder="Enter password"
                      className="pl-3 md:pl-12"
                   value={formData.password}
@@ -161,7 +157,7 @@ export const AddDoctorProfile = ({ onBack, onSuccess }: AddDoctorProfileProps) =
               ) : (
                 <>
                   <Save className="mr-2 h-4 w-4" />
-                  Create Doctor Profile
+                     Add Account
                 </>
               )}
             </Button>

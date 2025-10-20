@@ -180,14 +180,11 @@ export const PatientSearch = ({ records: initialRecords, initialSearchTerm }: { 
     <div className="space-y-6">
       <Card>
         <CardHeader>
-          <div className="flex items-center justify-between">
+          <div className="flex items-center">
             <CardTitle className="flex items-center gap-2">
               <Search className="h-5 w-5" />
               Advanced Patient Search
             </CardTitle>
-            <div>
-              <Button variant="ghost" onClick={() => { try { navigate(-1); } catch { window.location.href = '/'; } }} aria-label="Go back">Back</Button>
-            </div>
           </div>
         </CardHeader>
         <CardContent className="space-y-4">
@@ -325,18 +322,18 @@ export const PatientSearch = ({ records: initialRecords, initialSearchTerm }: { 
                 <div className="hidden md:block w-full">
                   <Table noWrapperOverflow className="w-full table-fixed">
                     <colgroup>
-                      <col style={{ width: '40%' }} />
+                      <col style={{ width: '38%' }} />
                       <col style={{ width: '6%' }} />
-                      <col style={{ width: '8%' }} />
+                      <col style={{ width: '10%' }} />
                       <col style={{ width: '16%' }} />
                       <col style={{ width: '26%' }} />
                       <col style={{ width: '4%' }} />
                     </colgroup>
                     <TableHeader>
                       <TableRow>
-                        <TableHead style={{ width: '40%' }} className="!p-2">Patient Name</TableHead>
+                        <TableHead style={{ width: '38%' }} className="!p-2">Patient Name</TableHead>
                         <TableHead style={{ width: '6%' }} className="!p-2 text-center">Age</TableHead>
-                        <TableHead style={{ width: '8%' }} className="!p-2">Gender</TableHead>
+                        <TableHead style={{ width: '10%' }} className="!p-2 text-center">Gender</TableHead>
                         <TableHead style={{ width: '16%' }} className="!p-2">Date</TableHead>
                         <TableHead style={{ width: '26%' }} className="!p-2">Diagnosis</TableHead>
                         <TableHead style={{ width: '4%' }} className="!p-2"><span className="sr-only">Actions</span></TableHead>
@@ -347,7 +344,15 @@ export const PatientSearch = ({ records: initialRecords, initialSearchTerm }: { 
                         <TableRow key={r.id}>
                           <TableCell className="!p-2 font-medium truncate text-left">{r.patient_name}</TableCell>
                           <TableCell className="!p-2 text-center align-middle">{r.age || '-'}</TableCell>
-                          <TableCell className="!p-2 text-center align-middle">{r.sex ? <Badge variant="outline">{r.sex}</Badge> : '-'}</TableCell>
+                          <TableCell className="!p-2 text-center align-middle whitespace-nowrap">
+                            {r.sex ? (
+                              <span className="inline-flex min-w-[3.5rem] items-center justify-center rounded border px-2 py-0.5 text-xs">
+                                {r.sex}
+                              </span>
+                            ) : (
+                              '-'
+                            )}
+                          </TableCell>
                           <TableCell className="!p-2 text-center align-middle">{r.date_recorded ? format(new Date(r.date_recorded), 'MM/dd/yyyy') : (r.created_at ? format(new Date(r.created_at), 'MM/dd/yyyy') : '-')}</TableCell>
                           <TableCell className="!p-2 truncate text-left">{r.diagnosis || '-'}</TableCell>
                           <TableCell className="!p-2 text-center align-middle">

@@ -29,3 +29,8 @@ dist-ssr
  .venv/
  src/services/Backend APIS/*/venv/
  src/services/Backend APIS/*/.venv/
+**/__pycache__/
+*.pyc
+# Ignore uploads (runtime artifacts)
+uploads/
+src/services/Backend APIS/main-api/uploads/

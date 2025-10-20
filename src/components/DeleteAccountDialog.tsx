@@ -7,7 +7,7 @@ import { apiService } from '@/services/apiService';
 interface Props {
   open: boolean;
   onClose: () => void;
-  onDelete: () => void;
+  onDelete: () => Promise<void> | void;
 }
 
 export const DeleteAccountDialog: React.FC<Props> = ({ open, onClose, onDelete }) => {
@@ -20,10 +20,13 @@ export const DeleteAccountDialog: React.FC<Props> = ({ open, onClose, onDelete }
     try {
       await apiService.deleteAccount();
       toast({ title: 'Account deleted', description: 'Your account was deleted' });
-      onDelete();
-    } catch (err) {
+      // Await sign-out/navigation if provided as a Promise
+      await Promise.resolve(onDelete());
+      try { onClose(); } catch {}
+    } catch (err: any) {
       console.error('Delete account failed', err);
-      toast({ title: 'Error', description: 'Failed to delete account', variant: 'destructive' });
+      const msg = err?.message || err?.error || 'Failed to delete account';
+      toast({ title: 'Error', description: msg, variant: 'destructive' });
     } finally {
       setLoading(false);
     }

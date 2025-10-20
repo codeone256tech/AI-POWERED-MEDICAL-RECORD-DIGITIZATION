@@ -155,13 +155,30 @@ def delete_current_user():
     conn = get_conn()
     try:
         with conn.cursor() as cur:
-            # delete doctor profile if exists
-            cur.execute("DELETE FROM doctors WHERE username=%s", (username,))
-            # delete user
-            cur.execute("DELETE FROM users WHERE id=%s", (user_id,))
-            # insert audit log for deletion
-            cur.execute("INSERT INTO audit_logs (user_id, action, details) VALUES (%s,%s,%s)", (user_id, 'DELETE', f"Deleted account: {username}"))
-            conn.commit()
+            # 1) Best-effort cleanup of dependent data to avoid FK constraint errors
+            try:
+                cur.execute("DELETE FROM medical_records WHERE user_id=%s", (user_id,))
+            except Exception:
+                pass
+            try:
+                cur.execute("DELETE FROM audit_logs WHERE user_id=%s", (user_id,))
+            except Exception:
+                pass
+            try:
+                cur.execute("DELETE FROM doctors WHERE username=%s", (username,))
+            except Exception:
+                pass
+
+            # 2) Delete the user last so FKs don’t block
+            try:
+                cur.execute("DELETE FROM users WHERE id=%s", (user_id,))
+                conn.commit()
+            except Exception as e:
+                try:
+                    conn.rollback()
+                except Exception:
+                    pass
+                return jsonify({"error": "Failed to delete account", "detail": str(e)}), 500
             return jsonify({"success": True})
     finally:
         conn.close()
@@ -243,5 +260,57 @@ def reset_admin():
             cur.execute("UPDATE users SET password_hash=%s, role=%s, name=%s WHERE username=%s", (pw_hash, 'admin', 'Administrator', 'admin'))
             conn.commit()
             return jsonify({"success": True, "message": "admin password reset and role enforced"})
+    finally:
+        conn.close()
+
+
+@auth_bp.route('/promote', methods=['POST'])
+def promote_user():
+    """
+    Dev-only helper to promote a user to admin. Accepts JSON with {"username": "..."} or {"name": "..."}.
+    Restricted to localhost or with the X-LOCAL-RESET header secret.
+    """
+    remote = request.remote_addr
+    allowed_local = remote in (None, '127.0.0.1', '::1')
+    header_secret = request.headers.get('X-LOCAL-RESET')
+    secret_ok = header_secret and header_secret == os.getenv('LOCAL_RESET_SECRET', 'localdev')
+    if not (allowed_local or secret_ok):
+        return jsonify({"error": "Not allowed"}), 403
+
+    data = request.get_json() or {}
+    identifier = (data.get('username') or data.get('user') or data.get('name') or '').strip()
+    if not identifier:
+        return jsonify({"error": "username or name required"}), 400
+
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            # Try username first
+            cur.execute("SELECT id, username, name, role FROM users WHERE username=%s", (identifier,))
+            user = cur.fetchone()
+            if not user:
+                # Fallback: match by name (case insensitive)
+                cur.execute("SELECT id, username, name, role FROM users WHERE LOWER(name)=LOWER(%s)", (identifier,))
+                user = cur.fetchone()
+            if not user:
+                return jsonify({"error": "user not found"}), 404
+
+            if str(user.get('role') or '').lower() == 'admin':
+                return jsonify({"success": True, "message": f"{user.get('username')} is already an admin"})
+
+            # Promote to admin in users table
+            cur.execute("UPDATE users SET role=%s WHERE id=%s", ('admin', user['id']))
+            # Update matching doctors profile role if exists
+            try:
+                cur.execute("UPDATE doctors SET role=%s WHERE username=%s", ('admin', user['username']))
+            except Exception:
+                pass
+            # Audit log
+            try:
+                cur.execute("INSERT INTO audit_logs (user_id, action, details) VALUES (%s,%s,%s)", (user['id'], 'UPDATE', f"Promoted to admin via local promote endpoint: {user['username']}"))
+            except Exception:
+                pass
+            conn.commit()
+            return jsonify({"success": True, "message": f"Promoted {user['username']} to admin"})
     finally:
         conn.close()

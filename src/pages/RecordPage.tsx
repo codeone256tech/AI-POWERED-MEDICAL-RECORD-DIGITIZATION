@@ -111,7 +111,7 @@ export const RecordPage: React.FC = () => {
           <h1 className="text-xl sm:text-2xl font-semibold">Patient Record - {record.patient_id || record.id} {record.patient_name ? `(${record.patient_name})` : ''}</h1>
         </div>
         <div className="flex flex-wrap items-center gap-2 justify-start sm:justify-end">
-          <Button onClick={() => navigate(-1)} size="sm">Back</Button>
+          <Button onClick={() => navigate(-1)} size="sm" className="bg-gradient-to-r from-primary to-accent hover:from-primary/90 hover:to-accent/90 text-white">Back</Button>
           <Button onClick={() => setEditing(!editing)} size="sm">{editing ? 'Cancel' : 'Edit'}</Button>
           <Button onClick={handleSave} disabled={!editing} size="sm">Save</Button>
           <Button onClick={handleDelete} className="bg-red-600 hover:bg-red-700 text-white" size="sm">Delete</Button>

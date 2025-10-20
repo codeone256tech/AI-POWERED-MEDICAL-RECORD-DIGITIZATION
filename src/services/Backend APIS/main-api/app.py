@@ -12,19 +12,40 @@ def create_app():
     # For local dev: if ALLOWED_ORIGINS is not set, default to the frontend origin so browsers receive CORS headers.
     raw = os.getenv("ALLOWED_ORIGINS")
     if not raw or raw.strip() == '':
-        # Default to the local frontend origin for development convenience. If you prefer the previous
-        # wildcard behaviour, set ALLOWED_ORIGINS='*' explicitly in your environment.
-        print("ALLOWED_ORIGINS not set - defaulting to 'http://localhost:8080' for local development")
-        raw = "http://localhost:8080"
+        # Default to permissive wildcard for local development to avoid CORS friction
+        print("ALLOWED_ORIGINS not set - defaulting to '*' for local development (no credentials)")
+        raw = '*'
 
     # If wildcard is explicitly used, we must NOT set supports_credentials=True (browsers will reject wildcard with credentials)
     if raw.strip() == '*':
-        # Allow all origins for API and uploads when explicitly configured
-        CORS(app, resources={r"/api/*": {"origins": "*"}, r"/uploads/*": {"origins": "*"}}, supports_credentials=False)
+        # Allow all origins for API and uploads when explicitly configured (no credentials)
+        CORS(
+            app,
+            resources={
+                r"/api/*": {
+                    "origins": "*",
+                    "methods": ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
+                    "allow_headers": ["Authorization", "Content-Type"],
+                },
+                r"/uploads/*": {"origins": "*"},
+            },
+            supports_credentials=False,
+        )
     else:
         origins = [o.strip() for o in raw.split(',') if o.strip()]
         # Use explicit origins and enable credentials if specific origins are provided
-        CORS(app, resources={r"/api/*": {"origins": origins}, r"/uploads/*": {"origins": origins}}, supports_credentials=True)
+        CORS(
+            app,
+            resources={
+                r"/api/*": {
+                    "origins": origins,
+                    "methods": ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
+                    "allow_headers": ["Authorization", "Content-Type"],
+                },
+                r"/uploads/*": {"origins": origins},
+            },
+            supports_credentials=True,
+        )
 
     app.config["SECRET_KEY"] = "doncoleone"
     app.config['UPLOAD_FOLDER'] = os.getenv("UPLOAD_FOLDER", "./uploads")
@@ -56,6 +77,25 @@ def create_app():
         except Exception:
             # Never let logging break the request flow
             pass
+
+    # As a safety net in development, ensure CORS headers are present on all /api/* responses
+    @app.after_request
+    def _ensure_cors_headers(resp):
+        try:
+            path = request.path or ''
+            if path.startswith('/api/'):
+                origin = request.headers.get('Origin')
+                # Always set the headers for reliability on error/DELETE responses
+                resp.headers['Access-Control-Allow-Origin'] = origin or '*'
+                resp.headers['Access-Control-Allow-Headers'] = 'Authorization,Content-Type'
+                resp.headers['Access-Control-Allow-Methods'] = 'GET,POST,PUT,DELETE,OPTIONS'
+                # Avoid setting credentials with wildcard origin; only echo when specific origin provided
+                if origin and origin != '*':
+                    resp.headers['Access-Control-Allow-Credentials'] = 'true'
+                resp.headers['Vary'] = 'Origin'
+        except Exception:
+            pass
+        return resp
 
     # Ensure an admin user exists (username 'admin'). If not, create one with default password.
     try:

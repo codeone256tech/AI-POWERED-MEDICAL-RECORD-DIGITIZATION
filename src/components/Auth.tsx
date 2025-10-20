@@ -67,8 +67,19 @@ export const Auth: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-background via-muted/20 to-background p-4 login-font">
-      <Card className="w-full max-w-md shadow-2xl border-primary/20">
+    <div
+      className="min-h-screen flex items-center justify-center p-4 login-font relative"
+      style={{
+        backgroundImage: `url(${new URL('../assets/login bg.jpg', import.meta.url).href})`,
+        backgroundSize: 'cover',
+        backgroundPosition: 'center',
+        backgroundRepeat: 'no-repeat',
+      }}
+    >
+      {/* subtle overlay for contrast */}
+      <div className="absolute inset-0 bg-black/40" aria-hidden="true" />
+      <div className="relative z-10 w-full flex items-center justify-center">
+      <Card className="w-full max-w-md shadow-2xl border-primary/20 backdrop-blur-sm bg-white/90">
         <CardHeader className="text-center space-y-4">
           <div className="flex justify-center">
             <div className="relative p-4 bg-gradient-to-br from-primary/10 to-accent/10 rounded-full">
@@ -164,10 +175,10 @@ export const Auth: React.FC = () => {
             </button>
           </div>
         </CardContent>
-      </Card>
+  </Card>
 
       {showSignup && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
           <div className="w-full max-w-md bg-white rounded-lg shadow-lg p-6">
             <div className="flex justify-between items-center mb-4">
               <h3 className="text-lg font-medium flex-1 text-center">Sign up</h3>
@@ -240,6 +251,7 @@ export const Auth: React.FC = () => {
           </div>
         </div>
       )}
+      </div>
     </div>
   );
 };

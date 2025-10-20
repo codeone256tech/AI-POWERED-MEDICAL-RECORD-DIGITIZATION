@@ -233,7 +233,7 @@ export const RecordForm = ({ imageUrl, onSaved, onBack }: RecordFormProps) => {
   return (
     <div className="w-full max-w-4xl mx-auto space-y-6">
       <div className="flex items-center gap-4">
-        <Button variant="outline" onClick={onBack}>
+        <Button variant="outline" onClick={onBack} className="bg-gradient-to-r from-primary to-accent hover:from-primary/90 hover:to-accent/90 text-white">
           <ArrowLeft className="mr-2 h-4 w-4" />
           Back
         </Button>

@@ -65,10 +65,19 @@ def token_required(fn):
         if request.method == 'OPTIONS':
             # Return a permissive preflight response so clients can proceed
             origin = request.headers.get('Origin')
+            # Echo requested headers if provided
+            req_headers = request.headers.get('Access-Control-Request-Headers', '')
+            allow_headers = 'Authorization,Content-Type'
+            if req_headers:
+                # Merge and dedupe
+                items = set([h.strip() for h in (req_headers + ',' + allow_headers).split(',') if h.strip()])
+                allow_headers = ','.join(sorted(items, key=str.lower))
             headers = {
                 'Access-Control-Allow-Origin': origin or '*',
-                'Access-Control-Allow-Methods': 'GET,POST,PUT,DELETE,OPTIONS',
-                'Access-Control-Allow-Headers': 'Authorization,Content-Type',
+                'Access-Control-Allow-Methods': request.headers.get('Access-Control-Request-Method', 'GET,POST,PUT,DELETE,OPTIONS'),
+                'Access-Control-Allow-Headers': allow_headers,
+                'Access-Control-Allow-Credentials': 'true',
+                'Vary': 'Origin',
             }
             return jsonify({}), 200, headers
 

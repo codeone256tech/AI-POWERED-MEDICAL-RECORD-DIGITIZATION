@@ -25,7 +25,7 @@ interface DashboardSidebarPropsInternal extends DashboardSidebarProps {
 
 export const DashboardSidebar = ({ currentView, onViewChange, onCloseMobile }: DashboardSidebarPropsInternal) => {
   const [collapsed, setCollapsed] = useState(false);
-  const { signOut, doctorName } = useAuth();
+  const { signOut, doctorName, user } = useAuth();
   const { records, searchTerm } = useRecords();
 
   const menuItems: MenuItem[] = [
@@ -37,7 +37,7 @@ export const DashboardSidebar = ({ currentView, onViewChange, onCloseMobile }: D
 
   return (
     <div className={cn(
-      "bg-card border-r border-border h-full flex flex-col transition-all duration-300",
+      "bg-card border-r border-border h-full flex flex-col transition-all duration-300 text-black",
       collapsed ? "w-16" : "w-64"
     )}>
       {/* Header */}
@@ -108,7 +108,7 @@ export const DashboardSidebar = ({ currentView, onViewChange, onCloseMobile }: D
               <div className="flex items-center gap-2">
                 <User className="h-4 w-4 text-muted-foreground" />
                 <div className="truncate">
-                  <p className="text-sm font-medium">{doctorName || 'Doctor'}</p>
+                  <p className="text-sm font-medium">{user?.name || user?.username || doctorName || 'User'}</p>
                   <p className="text-xs text-muted-foreground">Logout</p>
                 </div>
               </div>

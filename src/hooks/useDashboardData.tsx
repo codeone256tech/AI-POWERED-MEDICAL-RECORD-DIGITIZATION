@@ -6,8 +6,6 @@ interface DashboardStats {
   totalRecords: number;
   totalPatients: number;
   recentActivity: number;
-  deletedAccounts?: number;
-  createdUsers?: number;
 }
 
 interface MedicalRecord {
@@ -41,17 +39,11 @@ export const useDashboardData = (enabled: boolean) => {
         } catch (e) { return false; }
       }).length;
 
-      // compute deleted accounts and created users from audit logs
-      const deletedAccounts = logs.filter(l => l.action === 'DELETE' && l.resource_type === 'user').length;
-      const createdUsers = logs.filter(l => l.action === 'CREATE' && l.resource_type === 'user').length;
-
       setStats({
         totalDoctors: doctors.length,
         totalRecords: records.length,
         totalPatients: uniquePatients,
-        recentActivity: recent30,
-        deletedAccounts,
-        createdUsers
+        recentActivity: recent30
       });
 
       // Normalize records to the shape used by the dashboard (keep recentRecords for other areas if needed)

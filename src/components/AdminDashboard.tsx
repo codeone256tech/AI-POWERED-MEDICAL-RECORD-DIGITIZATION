@@ -1,8 +1,7 @@
 import { useState, useEffect } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { Users, FileText, Activity, Settings, Eye, EyeOff, UserPlus, Clock, LogOut, ArrowLeft, Loader2 } from 'lucide-react';
+import { Users, Activity, Settings, Eye, EyeOff, UserPlus, Clock, LogOut, ArrowLeft, Loader2 } from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
 import { isAdmin } from '@/hooks/roleUtils';
 import { useDashboardData } from '@/hooks/useDashboardData';
@@ -12,7 +11,6 @@ import { AddDoctorProfile } from './pages/AddDoctorProfile';
 import { ViewDoctorProfiles } from './pages/ViewDoctorProfiles';
 import { EditDoctorProfile } from './pages/EditDoctorProfile';
 import { AuditLogs } from './pages/AuditLogs';
-import { DeleteAccountDialog } from './DeleteAccountDialog';
 import medDigitizeLogo from '@/assets/mediscan-logo.svg';
 
 interface DashboardStats {
@@ -24,10 +22,10 @@ interface DashboardStats {
 
 interface Doctor {
   id: string;
-  user_id: string;
+  user_id?: string;
   doctor_name: string;
-  email: string;
-  role: string;
+  username: string;
+  role: 'admin' | 'doctor';
   created_at: string;
 }
 
@@ -66,7 +64,7 @@ export const AdminDashboard = () => {
           <CardHeader><CardTitle>Access Denied</CardTitle></CardHeader>
           <CardContent>
             <p className="text-muted-foreground mb-4">You don't have admin privileges.</p>
-            <Button onClick={() => window.history.back()}>Go Back</Button>
+            <Button onClick={() => window.history.back()} className="bg-gradient-to-r from-primary to-accent hover:from-primary/90 hover:to-accent/90 text-white">Go Back</Button>
           </CardContent>
         </Card>
       </div>
@@ -82,7 +80,17 @@ export const AdminDashboard = () => {
   }
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-background via-muted/10 to-background">
+    <div
+      className="relative min-h-screen text-white"
+      style={{
+        backgroundImage: `url(${new URL('../assets/all page Background.png', import.meta.url).href})`,
+        backgroundSize: 'cover',
+        backgroundPosition: 'center',
+        backgroundRepeat: 'no-repeat',
+      }}
+    >
+      <div className="absolute inset-0 bg-black/40" aria-hidden="true" />
+      <div className="relative z-10">
       {/* Header */}
       <header className="border-b bg-card/50 backdrop-blur-sm sticky top-0 z-10">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
@@ -90,18 +98,18 @@ export const AdminDashboard = () => {
             <div className="flex items-center gap-3">
               <img src={medDigitizeLogo} alt="MEDiScan AI" className="h-8 w-8 rounded-full" />
               <div>
-                <h1 className="text-xl font-bold text-primary">Admin Dashboard</h1>
-                <p className="text-sm text-muted-foreground">{user?.username === 'admin' ? 'Hey admin' : `Welcome, ${doctorName}`}</p>
+                <h1 className="text-xl font-bold text-white">Admin Dashboard</h1>
+                <p className="text-sm text-white/90">Welcome, {user?.name || user?.username || doctorName || 'User'}</p>
               </div>
             </div>
-            <Button onClick={signOut} variant="outline">
+            <Button onClick={signOut} className="bg-gradient-to-r from-primary to-accent hover:from-primary/90 hover:to-accent/90 text-white">
               <LogOut className="mr-2 h-4 w-4" /> Sign Out
             </Button>
           </div>
         </div>
       </header>
 
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+  <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
         {/* Dynamic Views */}
         {currentView === 'add-doctor' && (
           <AddDoctorProfile
@@ -130,7 +138,7 @@ export const AdminDashboard = () => {
         {currentView === 'settings' && (
           <div className="space-y-4">
             <div className="flex items-center gap-4">
-              <Button variant="outline" onClick={() => setCurrentView('dashboard')}>
+              <Button variant="outline" onClick={() => setCurrentView('dashboard')} className="bg-gradient-to-r from-primary to-accent hover:from-primary/90 hover:to-accent/90 text-white">
                 <ArrowLeft className="mr-2 h-4 w-4" /> Back
               </Button>
               <h2 className="text-2xl font-bold">Admin Settings</h2>
@@ -139,19 +147,19 @@ export const AdminDashboard = () => {
 
             {/* Profile section intentionally left minimal; password change handled below in Security */}
 
-            <Card>
+            <Card className="max-w-sm w-full mx-auto p-2">
               <CardHeader>
-                <CardTitle>Security</CardTitle>
+                <CardTitle className="text-center">Security</CardTitle>
               </CardHeader>
               <CardContent>
-                <p className="text-sm text-muted-foreground">Change your password.</p>
+                <p className="text-sm text-muted-foreground text-center">Change your password.</p>
                 <div className="space-y-3 mt-4">
                   <div className="space-y-1">
-                    <label className="block text-sm font-medium">Current password</label>
+                    <label className="block text-sm font-medium text-center">Current password</label>
                     <div className="relative">
                       <input
                         type={isPasswordVisible ? 'text' : 'password'}
-                        className="input w-full pr-10"
+                        className="input max-w-xs w-full pr-10 text-sm placeholder:text-xs placeholder:text-muted-foreground border border-muted rounded-md"
                         value={currPw}
                         onChange={(e) => setCurrPw(e.target.value)}
                         placeholder="Enter current password"
@@ -163,10 +171,10 @@ export const AdminDashboard = () => {
                   </div>
 
                   <div className="space-y-1">
-                    <label className="block text-sm font-medium">New password</label>
+                    <label className="block text-sm font-medium text-center">New password</label>
                     <input
                       type={isPasswordVisible ? 'text' : 'password'}
-                      className="input w-full"
+                      className="input max-w-xs w-full text-sm placeholder:text-xs placeholder:text-muted-foreground border border-muted rounded-md"
                       value={newPwState}
                       onChange={(e) => setNewPwState(e.target.value)}
                       placeholder="New password (min 6 chars)"
@@ -174,17 +182,17 @@ export const AdminDashboard = () => {
                   </div>
 
                   <div className="space-y-1">
-                    <label className="block text-sm font-medium">Confirm new password</label>
+                    <label className="block text-sm font-medium text-center">Confirm new password</label>
                     <input
                       type={isPasswordVisible ? 'text' : 'password'}
-                      className="input w-full"
+                      className="input max-w-xs w-full text-sm placeholder:text-xs placeholder:text-muted-foreground border border-muted rounded-md"
                       value={newPwConfirm}
                       onChange={(e) => setNewPwConfirm(e.target.value)}
                       placeholder="Confirm new password"
                     />
                   </div>
 
-                  <div className="flex gap-2 mt-2">
+                  <div className="flex gap-2 mt-2 justify-center">
                     <Button variant="ghost" disabled={isChanging} onClick={async () => {
                       if (!currPw || !newPwState) {
                         toast({ title: 'Error', description: 'Please enter current and new password', variant: 'destructive' });
@@ -217,28 +225,25 @@ export const AdminDashboard = () => {
               </CardContent>
             </Card>
 
-            <div>
-              <Button variant="destructive" onClick={() => setShowAdminDelete(true)}>Delete Account</Button>
-            </div>
-            <DeleteAccountDialog open={showAdminDelete} onClose={() => setShowAdminDelete(false)} onDelete={async () => { await signOut(); }} />
+            {/* Delete Account button removed as requested */}
           </div>
         )}
         {currentView === 'dashboard' && (
           <>
             {/* Stats: show two synchronized cards */}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-8">
-              <Card>
+              <Card className="max-w-sm w-full mx-auto">
                 <CardHeader className="flex justify-between pb-2">
                   <CardTitle className="text-sm font-medium">Active System Users</CardTitle>
                   <Users className="h-4 w-4 text-muted-foreground" />
                 </CardHeader>
                 <CardContent>
                   <div className="text-2xl font-bold">{stats.totalDoctors}</div>
-                  <p className="text-xs text-muted-foreground">Active system users</p>
+                  <p className="text-xs text-muted-foreground">System Users</p>
                 </CardContent>
               </Card>
 
-              <Card>
+              <Card className="max-w-sm w-full mx-auto">
                 <div role="button" tabIndex={0} onClick={() => setCurrentView('audit-logs')} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') setCurrentView('audit-logs'); }}>
                   <CardHeader className="flex justify-between pb-2">
                     <CardTitle className="text-sm font-medium">Recent Activity</CardTitle>
@@ -252,41 +257,18 @@ export const AdminDashboard = () => {
               </Card>
             </div>
 
-            {/* Admin analytics cards */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-8">
-              <Card>
-                <CardHeader className="flex justify-between pb-2">
-                  <CardTitle className="text-sm font-medium">Deleted Accounts</CardTitle>
-                  <FileText className="h-4 w-4 text-muted-foreground" />
-                </CardHeader>
-                <CardContent>
-                  <div className="text-2xl font-bold">{stats.deletedAccounts ?? 0}</div>
-                  <p className="text-xs text-muted-foreground">Accounts deleted by admin or users</p>
-                </CardContent>
-              </Card>
-
-              <Card>
-                <CardHeader className="flex justify-between pb-2">
-                  <CardTitle className="text-sm font-medium">Created Users</CardTitle>
-                  <UserPlus className="h-4 w-4 text-muted-foreground" />
-                </CardHeader>
-                <CardContent>
-                  <div className="text-2xl font-bold">{stats.createdUsers ?? 0}</div>
-                  <p className="text-xs text-muted-foreground">Total users created (accounts)</p>
-                </CardContent>
-              </Card>
-            </div>
+            {/* Admin analytics cards removed per request */}
 
             {/* Admin Functions */}
-            <Card className="mb-8">
+            <Card className="mb-8 max-w-2xl w-full mx-auto">
               <CardHeader><CardTitle>Admin Functions</CardTitle></CardHeader>
               <CardContent>
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
                   <Button variant="outline" className="h-24 flex-col" onClick={() => setCurrentView('add-doctor')}>
-                    <UserPlus className="h-6 w-6 mb-2" /> Add Doctor
+                    <UserPlus className="h-6 w-6 mb-2" /> Add Account
                   </Button>
                   <Button variant="outline" className="h-24 flex-col" onClick={() => setCurrentView('view-doctors')}>
-                    <Eye className="h-6 w-6 mb-2" /> View Doctors
+                    <Users className="h-6 w-6 mb-2" /> View Users
                   </Button>
                   <Button variant="outline" className="h-24 flex-col" onClick={() => setCurrentView('audit-logs')}>
                     <Clock className="h-6 w-6 mb-2" /> Audit Logs
@@ -301,6 +283,7 @@ export const AdminDashboard = () => {
             {/* Recent Medical Records removed per request */}
           </>
         )}
+      </div>
       </div>
     </div>
   );
